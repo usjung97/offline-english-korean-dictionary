@@ -4,3 +4,5 @@ local.properties
 .idea/
 *.iml
 .kotlin/
+dict-sources/*
+!dict-sources/scripts/
