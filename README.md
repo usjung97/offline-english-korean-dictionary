@@ -56,3 +56,8 @@ tools/build_dictionary_db.py  WordNet을 SQLite로 변환
 ## 라이선스 고지
 
 WordNet 3.0 Copyright 2006 by Princeton University. All rights reserved. (WordNet License에 따라 사용)
+
+## 사전 데이터 만들기 (v2 작업 중)
+
+- `data/wordnet-definitions-ko.tsv`: WordNet 영어 뜻풀이 116,697개의 한국어 기계번역 (M2M100 1.2B, MIT). `tools/translate_definitions.py`로 생성했으며, 앱에서는 "자동 번역"으로 표시할 예정입니다.
+- 원본 사전 데이터를 받는 방법과 출처는 `docs/requirements.md` 7장에 있습니다.
