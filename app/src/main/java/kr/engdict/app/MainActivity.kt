@@ -1,0 +1,115 @@
+package kr.engdict.app
+
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmarks
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Quiz
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.viewmodel.compose.viewModel
+import kr.engdict.app.ui.CamState
+import kr.engdict.app.ui.CameraScreen
+import kr.engdict.app.ui.QuizScreen
+import kr.engdict.app.ui.SearchScreen
+import kr.engdict.app.ui.WordDetailScreen
+import kr.engdict.app.ui.WordbookScreen
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent { AppTheme { App() } }
+    }
+}
+
+private enum class Tab(val label: String, val icon: ImageVector) {
+    Search("검색", Icons.Filled.Search),
+    Camera("카메라", Icons.Filled.CameraAlt),
+    Wordbook("단어장", Icons.Filled.Bookmarks),
+    Quiz("퀴즈", Icons.Filled.Quiz),
+}
+
+@Composable
+private fun App(vm: AppViewModel = viewModel()) {
+    var tab by rememberSaveable { mutableStateOf(Tab.Search) }
+    // 단어 상세 화면 스택(유의어를 눌러 이동해도 뒤로가기로 돌아올 수 있게).
+    val wordStack = remember { mutableStateListOf<String>() }
+    val openWord: (String) -> Unit = { wordStack.add(it) }
+    // 단어를 보고 돌아와도 촬영 결과가 유지되도록 여기서 보관한다.
+    val cameraState = remember { mutableStateOf<CamState>(CamState.Preview) }
+
+    BackHandler(enabled = wordStack.isNotEmpty()) { wordStack.removeAt(wordStack.lastIndex) }
+
+    if (wordStack.isNotEmpty()) {
+        WordDetailScreen(
+            vm = vm,
+            word = wordStack.last(),
+            onBack = { wordStack.removeAt(wordStack.lastIndex) },
+            onOpenWord = openWord,
+        )
+        return
+    }
+
+    Scaffold(
+        bottomBar = {
+            NavigationBar {
+                Tab.entries.forEach { t ->
+                    NavigationBarItem(
+                        selected = tab == t,
+                        onClick = { tab = t },
+                        icon = { Icon(t.icon, contentDescription = t.label) },
+                        label = { Text(t.label) },
+                    )
+                }
+            }
+        },
+    ) { padding ->
+        val m = Modifier.padding(padding)
+        when (tab) {
+            Tab.Search -> SearchScreen(vm, openWord, m)
+            Tab.Camera -> CameraScreen(cameraState, openWord, m)
+            Tab.Wordbook -> WordbookScreen(vm, openWord, m)
+            Tab.Quiz -> QuizScreen(vm, m)
+        }
+    }
+}
+
+@Composable
+private fun AppTheme(content: @Composable () -> Unit) {
+    val dark = isSystemInDarkTheme()
+    val context = LocalContext.current
+    val colors = when {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+            if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        dark -> darkColorScheme()
+        else -> lightColorScheme()
+    }
+    MaterialTheme(colorScheme = colors, content = content)
+}
