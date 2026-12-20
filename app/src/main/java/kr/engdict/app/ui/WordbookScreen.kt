@@ -45,16 +45,16 @@ fun WordbookScreen(vm: AppViewModel, onOpenWord: (String) -> Unit, modifier: Mod
             modifier = Modifier.padding(16.dp),
         )
         LazyColumn(Modifier.fillMaxSize()) {
-            items(items, key = { it.lemma }) { item ->
+            items(items, key = { it.word }) { item ->
                 Row(
-                    Modifier.fillMaxWidth().clickable { onOpenWord(item.lemma) }
+                    Modifier.fillMaxWidth().clickable { onOpenWord(item.word) }
                         .padding(start = 16.dp, top = 10.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text(item.lemma, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(item.word, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text(
-                            item.definition,
+                            item.meaning,
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
@@ -67,7 +67,7 @@ fun WordbookScreen(vm: AppViewModel, onOpenWord: (String) -> Unit, modifier: Mod
                             )
                         }
                     }
-                    IconButton(onClick = { vm.removeFromWordbook(item.lemma) }) {
+                    IconButton(onClick = { vm.removeFromWordbook(item.word) }) {
                         Icon(Icons.Filled.Delete, "삭제")
                     }
                 }

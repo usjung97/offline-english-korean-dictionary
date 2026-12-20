@@ -32,7 +32,7 @@ import kotlinx.coroutines.delay
 import kr.engdict.app.AppViewModel
 
 @Composable
-fun SearchScreen(vm: AppViewModel, onOpenWord: (String) -> Unit, modifier: Modifier = Modifier) {
+fun SearchScreen(vm: AppViewModel, onOpenWord: (String) -> Unit, onAbout: () -> Unit, modifier: Modifier = Modifier) {
     var text by rememberSaveable { mutableStateOf("") }
     var suggestions by remember { mutableStateOf<List<String>>(emptyList()) }
 
@@ -47,7 +47,7 @@ fun SearchScreen(vm: AppViewModel, onOpenWord: (String) -> Unit, modifier: Modif
             onValueChange = { text = it },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            placeholder = { Text("영어 단어 입력") },
+            placeholder = { Text("영어 또는 한글 단어 입력") },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
             trailingIcon = {
                 if (text.isNotEmpty()) IconButton(onClick = { text = "" }) { Icon(Icons.Filled.Clear, "지우기") }
@@ -57,12 +57,15 @@ fun SearchScreen(vm: AppViewModel, onOpenWord: (String) -> Unit, modifier: Modif
         )
         if (text.isBlank()) {
             Text(
-                "단어를 입력하거나, 아래 카메라 탭에서 책·간판의 단어를 찍어 찾을 수 있어요.\n" +
-                    "사전은 앱에 내장되어 있어 인터넷 없이도 동작합니다.",
+                "영어 단어를 입력하면 한국어 뜻을, 한글 단어를 입력하면 영어 뜻을 보여 줘요.\n" +
+                    "카메라 탭에서 책이나 간판의 단어를 비추면 바로 찾아 줘요. 인터넷 없이도 동작합니다.",
                 modifier = Modifier.padding(top = 24.dp),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            androidx.compose.material3.TextButton(onClick = onAbout, modifier = Modifier.padding(top = 8.dp)) {
+                Text("앱 정보 · 사전 출처")
+            }
         }
         LazyColumn(Modifier.fillMaxSize()) {
             items(suggestions) { s ->

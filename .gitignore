@@ -6,3 +6,10 @@ local.properties
 .kotlin/
 dict-sources/*
 !dict-sources/scripts/
+
+# 빌드할 때 만드는 큰 파일(README의 "빌드" 참고)
+app/libs/*.aar
+app/src/main/assets/dictionary.db
+app/src/main/assets/audio.bin
+app/src/main/assets/tts/
+dist/

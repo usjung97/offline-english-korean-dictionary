@@ -39,7 +39,7 @@ fun QuizScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
     var total by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(round) {
-        question = vm.nextQuestion(previous = question?.lemma)
+        question = vm.nextQuestion(previous = question?.word)
         selected = null
         loaded = true
     }
@@ -63,7 +63,7 @@ fun QuizScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
     ) {
         Text("이번 퀴즈 $score / $total", style = MaterialTheme.typography.labelLarge)
         Text("다음 단어의 뜻은?", style = MaterialTheme.typography.bodyLarge)
-        Text(q.lemma, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+        Text(q.word, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
 
         q.options.forEachIndexed { i, option ->
             val answered = selected != null
@@ -87,7 +87,7 @@ fun QuizScreen(vm: AppViewModel, modifier: Modifier = Modifier) {
                             val ok = i == q.answerIndex
                             total++
                             if (ok) score++
-                            vm.recordAnswer(q.lemma, ok)
+                            vm.recordAnswer(q.word, ok)
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),

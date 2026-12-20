@@ -12,8 +12,8 @@ android {
         applicationId = "kr.engdict.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "2.0"
     }
 
     buildTypes {
@@ -33,6 +33,13 @@ android {
     }
     kotlinOptions {
         jvmTarget = "17"
+    }
+    androidResources {
+        // 발음 묶음 파일은 압축하지 않아야 MediaPlayer가 APK 안의 구간을 바로 읽을 수 있다.
+        noCompress += listOf("bin", "onnx")
+    }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
     }
     buildFeatures {
         compose = true
@@ -57,9 +64,19 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:$camerax")
     implementation("androidx.camera:camera-view:$camerax")
 
-    // OCR: 모델이 APK에 포함된(bundled) 버전 → 설치 직후부터 인터넷 없이 동작
-    implementation("com.google.mlkit:text-recognition:16.0.1")
+    // OCR: 한글+영어를 읽는 한국어 모델, APK에 포함된(bundled) 버전 → 설치 직후부터 인터넷 없이 동작
+    implementation("com.google.mlkit:text-recognition-korean:16.0.1")
+
+    // 기기 내 음성 합성(Piper): sherpa-onnx Android 라이브러리 (Apache 2.0)
+    implementation(files("libs/sherpa-onnx-1.12.40.aar"))
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1") {
+        // 네이티브 런타임(대용량)은 쓰지 않고 sqlite4java(LEGACY SQLite 모드)로 DB 테스트를 돌린다.
+        exclude(group = "org.robolectric", module = "nativeruntime-dist-compat")
+    }
+    testImplementation("androidx.test:core:1.6.1")
 }

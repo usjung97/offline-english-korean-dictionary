@@ -1,49 +1,71 @@
 package kr.engdict.app.data
 
-data class Sense(
-    val pos: String,           // n, v, a, r
-    val definition: String,
-    val examples: List<String>,
-    val synonyms: List<String>,
-)
+/** 영어 단어의 한국어 뜻 하나. [src]: wikt(Wiktionary) · kowikt(한국어 Wiktionary) · mt(자동 번역) · kengdic */
+data class KoSense(val pos: String, val ko: String, val src: String) {
+    val isMachineTranslated: Boolean get() = src == "mt"
+}
 
-/** 내장(WordNet) 사전 검색 결과. [query]는 사용자가 입력/촬영한 원래 단어. */
-data class Entry(
-    val lemma: String,
+/** 한국어 단어의 영어 뜻 하나. */
+data class EnSense(val pos: String, val en: String, val src: String)
+
+data class Example(val first: String, val second: String)
+
+/** 앱에 들어 있는 발음 파일 위치(assets/audio.bin 안의 구간). 없으면 기기에서 음성을 합성한다. */
+data class AudioRef(val offset: Long, val length: Long)
+
+data class EnglishEntry(
+    val word: String,
     val query: String,
-    val senses: List<Sense>,
-    /** 표제어와 다른 기본형 후보(예: running → run). 화면에서 바로 이동할 수 있게 보여준다. */
+    val ipa: String?,
+    val senses: List<KoSense>,
+    val examples: List<Example>,
+    val audio: AudioRef?,
+    /** 표제어와 다른 기본형 후보(예: running → run). */
     val baseForms: List<String> = emptyList(),
 )
 
-/** 온라인 API에서 받은 추가 정보(있으면 표시, 없어도 됨). */
-data class OnlineInfo(
-    val phonetic: String?,
-    val meanings: List<OnlineMeaning>,
+data class KoreanEntry(
+    val word: String,
+    val query: String,
+    val senses: List<EnSense>,
+    val examples: List<Example>,
 )
 
-data class OnlineMeaning(
-    val partOfSpeech: String,
-    val definition: String,
-    val example: String?,
-)
+/** 검색 결과: 영어 단어, 한국어 단어, 또는 못 찾음(철자 교정 후보 포함). */
+sealed interface LookupResult {
+    data class English(val entry: EnglishEntry) : LookupResult
+    data class Korean(val entry: KoreanEntry) : LookupResult
+    data class NotFound(val query: String, val didYouMean: List<String>) : LookupResult
+}
 
 data class WordbookItem(
-    val lemma: String,
-    val definition: String,
+    val word: String,
+    val meaning: String,
+    val lang: String,          // "en" 또는 "ko"
     val addedAt: Long,
     val correct: Int,
     val wrong: Int,
 )
 
 fun posLabel(pos: String): String = when (pos.lowercase()) {
-    "n", "noun" -> "명사"
+    "n", "noun", "name" -> "명사"
     "v", "verb" -> "동사"
-    "a", "s", "adjective" -> "형용사"
-    "r", "adverb" -> "부사"
-    "pronoun" -> "대명사"
-    "preposition" -> "전치사"
-    "conjunction" -> "접속사"
-    "interjection" -> "감탄사"
-    else -> pos
+    "a", "s", "adj", "adjective" -> "형용사"
+    "r", "adv", "adverb" -> "부사"
+    "pron", "pronoun" -> "대명사"
+    "prep", "preposition" -> "전치사"
+    "conj", "conjunction" -> "접속사"
+    "intj", "interjection" -> "감탄사"
+    "num" -> "수사"
+    "det" -> "한정사"
+    "part", "particle" -> "조사"
+    "phrase" -> "구"
+    "prefix" -> "접두사"
+    "suffix" -> "접미사"
+    else -> ""
+}
+
+object Script {
+    private val hangul = Regex("[가-힣ㄱ-ㅎㅏ-ㅣ]")
+    fun isKorean(text: String): Boolean = hangul.containsMatchIn(text)
 }

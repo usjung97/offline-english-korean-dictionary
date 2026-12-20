@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,19 +12,21 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -35,16 +38,12 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kr.engdict.app.AppViewModel
-import kr.engdict.app.data.Entry
-import kr.engdict.app.data.OnlineInfo
+import kr.engdict.app.data.EnglishEntry
+import kr.engdict.app.data.KoreanEntry
+import kr.engdict.app.data.LookupResult
 import kr.engdict.app.data.posLabel
 
-private sealed interface LoadState {
-    data object Loading : LoadState
-    data class Done(val entry: Entry?) : LoadState
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WordDetailScreen(
     vm: AppViewModel,
@@ -52,13 +51,13 @@ fun WordDetailScreen(
     onBack: () -> Unit,
     onOpenWord: (String) -> Unit,
 ) {
-    val state by produceState<LoadState>(LoadState.Loading, word) { value = LoadState.Done(vm.lookup(word)) }
-    val entry = (state as? LoadState.Done)?.entry
-    val headword = entry?.lemma ?: word.trim()
-    // 온라인 정보는 있으면 덧붙이고, 오프라인이면 조용히 생략한다.
-    val online by produceState<OnlineInfo?>(null, headword) { value = vm.online(headword) }
-    val firstDefinition = entry?.senses?.firstOrNull()?.definition
-        ?: online?.meanings?.firstOrNull()?.definition
+    val result by produceState<LookupResult?>(null, word) { value = vm.lookup(word) }
+
+    val (headword, meaning, lang) = when (val r = result) {
+        is LookupResult.English -> Triple(r.entry.word, r.entry.senses.firstOrNull()?.ko, "en")
+        is LookupResult.Korean -> Triple(r.entry.word, r.entry.senses.firstOrNull()?.en, "ko")
+        else -> Triple(word.trim(), null, "")
+    }
     val saved = vm.isInWordbook(headword)
 
     Scaffold(
@@ -69,8 +68,8 @@ fun WordDetailScreen(
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "뒤로") }
                 },
                 actions = {
-                    if (firstDefinition != null) {
-                        IconButton(onClick = { vm.toggleWordbook(headword, firstDefinition) }) {
+                    if (meaning != null) {
+                        IconButton(onClick = { vm.toggleWordbook(headword, meaning, lang) }) {
                             Icon(
                                 if (saved) Icons.Filled.Star else Icons.Filled.StarBorder,
                                 if (saved) "단어장에서 빼기" else "단어장에 추가",
@@ -81,118 +80,187 @@ fun WordDetailScreen(
             )
         },
     ) { padding ->
-        if (state is LoadState.Loading) {
-            Column(Modifier.fillMaxSize().padding(padding), horizontalAlignment = Alignment.CenterHorizontally) {
+        val modifier = Modifier.fillMaxSize().padding(padding)
+        when (val r = result) {
+            null -> Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
                 Spacer(Modifier.height(48.dp))
                 CircularProgressIndicator()
             }
-            return@Scaffold
+            is LookupResult.English -> EnglishContent(vm, r.entry, onOpenWord, modifier)
+            is LookupResult.Korean -> KoreanContent(vm, r.entry, onOpenWord, modifier)
+            is LookupResult.NotFound -> NotFoundContent(r, onOpenWord, modifier)
         }
+    }
+}
 
-        LazyColumn(
-            Modifier.fillMaxSize().padding(padding),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+/** 표제어 + 발음기호 + 발음 버튼. 카메라 실시간 카드에서도 쓴다. */
+@Composable
+fun EnglishHeader(vm: AppViewModel, entry: EnglishEntry, big: Boolean = true) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f, fill = false)) {
+            Text(
+                entry.word,
+                style = if (big) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
+            entry.ipa?.let {
+                Text(it, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            }
+        }
+        FilledTonalIconButton(onClick = { vm.play(entry.word, entry.audio) }, modifier = Modifier.size(48.dp)) {
+            Icon(Icons.AutoMirrored.Filled.VolumeUp, "발음 듣기")
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EnglishContent(vm: AppViewModel, entry: EnglishEntry, onOpenWord: (String) -> Unit, modifier: Modifier) {
+    LazyColumn(modifier, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            EnglishHeader(vm, entry)
+            if (entry.query != entry.word.lowercase()) {
+                Text(
+                    "‘${entry.query}’의 기본형",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (entry.baseForms.isNotEmpty()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    entry.baseForms.forEach { base ->
+                        AssistChip(onClick = { onOpenWord(base) }, label = { Text("기본형: $base") })
+                    }
+                }
+            }
+        }
+        // 품사별로 묶어서 보여 준다.
+        entry.senses.groupBy { it.pos }.forEach { (pos, senses) ->
             item {
-                Column {
-                    Text(headword, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                    online?.phonetic?.let {
-                        Text(it, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                    }
-                    if (entry != null && entry.query != entry.lemma.lowercase()) {
-                        Text(
-                            "‘${entry.query}’의 기본형",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (entry != null && entry.baseForms.isNotEmpty()) {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            entry.baseForms.forEach { base ->
-                                AssistChip(onClick = { onOpenWord(base) }, label = { Text("기본형: $base") })
+                val label = posLabel(pos)
+                if (label.isNotEmpty()) PosHeader(label)
+                senses.forEachIndexed { i, s ->
+                    Row(Modifier.padding(vertical = 3.dp)) {
+                        Text("${i + 1}. ", style = MaterialTheme.typography.bodyLarge)
+                        Column {
+                            Text(s.ko, style = MaterialTheme.typography.bodyLarge)
+                            if (s.isMachineTranslated) {
+                                Text(
+                                    "자동 번역",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.outline,
+                                )
                             }
                         }
                     }
                 }
             }
-
-            if (entry == null && online == null) {
+        }
+        if (entry.examples.isNotEmpty()) {
+            item { HorizontalDivider(); PosHeader("예문") }
+            entry.examples.forEach { ex ->
                 item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(ex.first, style = MaterialTheme.typography.bodyLarge, fontStyle = FontStyle.Italic)
+                            Text(ex.second, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        IconButton(onClick = { vm.speak(ex.first) }) {
+                            Icon(Icons.AutoMirrored.Filled.VolumeUp, "예문 듣기")
+                        }
+                    }
+                }
+            }
+        }
+        item { Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun KoreanContent(vm: AppViewModel, entry: KoreanEntry, onOpenWord: (String) -> Unit, modifier: Modifier) {
+    LazyColumn(modifier, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            Text(entry.word, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            if (entry.query != entry.word) {
+                Text(
+                    "‘${entry.query}’의 기본형",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        entry.senses.groupBy { it.pos }.forEach { (pos, senses) ->
+            item {
+                val label = posLabel(pos)
+                if (label.isNotEmpty()) PosHeader(label)
+                senses.forEachIndexed { i, s ->
                     Text(
-                        "사전에서 ‘$word’을(를) 찾지 못했어요. 철자를 확인하거나 다시 촬영해 보세요.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        "${i + 1}. ${s.en}",
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(vertical = 3.dp),
                     )
                 }
             }
-
-            entry?.let { e ->
-                val grouped = e.senses.groupBy { it.pos.replace("s", "a") }
-                grouped.forEach { (pos, senses) ->
-                    item { PosHeader(posLabel(pos)) }
-                    itemsIndexed(senses) { i, sense ->
-                        Column {
-                            Text("${i + 1}. ${sense.definition}", style = MaterialTheme.typography.bodyLarge)
-                            sense.examples.forEach { ex ->
-                                Text(
-                                    "  · $ex",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontStyle = FontStyle.Italic,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            if (sense.synonyms.isNotEmpty()) {
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    sense.synonyms.forEach { syn ->
-                                        AssistChip(onClick = { onOpenWord(syn) }, label = { Text(syn) })
-                                    }
-                                }
-                            }
+        }
+        // 영어 뜻 단어를 눌러 영한 사전으로 이동
+        item {
+            val words = entry.senses.flatMap { s ->
+                s.en.removePrefix("to ").split(',', ';').map { it.trim().removePrefix("to ").removePrefix("be ") }
+            }.filter { it.isNotEmpty() && it.length <= 20 && !it.contains('(') }.distinct().take(8)
+            if (words.isNotEmpty()) {
+                PosHeader("영어 단어 찾아보기")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    words.forEach { w -> SuggestionChip(onClick = { onOpenWord(w) }, label = { Text(w) }) }
+                }
+            }
+        }
+        if (entry.examples.isNotEmpty()) {
+            item { HorizontalDivider(); PosHeader("예문") }
+            entry.examples.forEach { ex ->
+                item {
+                    Column {
+                        Text(ex.first, style = MaterialTheme.typography.bodyLarge)
+                        if (ex.second.isNotBlank()) {
+                            Text(ex.second, style = MaterialTheme.typography.bodyMedium, fontStyle = FontStyle.Italic,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
             }
+        }
+        item { Spacer(Modifier.height(24.dp)) }
+    }
+}
 
-            online?.let { info ->
-                val withExamples = info.meanings.filter { it.example != null }
-                val shown = if (entry == null) info.meanings else withExamples
-                if (shown.isNotEmpty()) {
-                    item {
-                        HorizontalDivider()
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                if (entry == null) "온라인 사전" else "온라인 추가 예문",
-                                style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.padding(top = 8.dp),
-                            )
-                        }
-                    }
-                    itemsIndexed(shown.take(12)) { _, m ->
-                        Column {
-                            Text("[${posLabel(m.partOfSpeech)}] ${m.definition}", style = MaterialTheme.typography.bodyMedium)
-                            m.example?.let {
-                                Text(
-                                    "  · $it",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontStyle = FontStyle.Italic,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                }
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun NotFoundContent(r: LookupResult.NotFound, onOpenWord: (String) -> Unit, modifier: Modifier) {
+    Column(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            "사전에서 ‘${r.query}’을(를) 찾지 못했어요.",
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        if (r.didYouMean.isNotEmpty()) {
+            Text("혹시 이 단어인가요?", style = MaterialTheme.typography.titleMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                r.didYouMean.forEach { w -> AssistChip(onClick = { onOpenWord(w) }, label = { Text(w) }) }
             }
-            item { Spacer(Modifier.size(24.dp)) }
+        } else {
+            Text(
+                "철자를 확인하거나 다시 촬영해 보세요.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
 
 @Composable
-private fun PosHeader(label: String) {
+fun PosHeader(label: String) {
     Text(
         label,
         style = MaterialTheme.typography.titleMedium,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = 8.dp),
+        modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
     )
 }

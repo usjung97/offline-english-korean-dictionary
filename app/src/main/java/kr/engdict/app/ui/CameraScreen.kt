@@ -1,22 +1,33 @@
 package kr.engdict.app.ui
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.graphics.Rect
+import android.os.SystemClock
+import android.util.Size as AndroidSize
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.OptIn
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.ExperimentalGetImage
+import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.UseCaseGroup
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -32,19 +43,33 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.FlashOff
+import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -53,9 +78,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -65,36 +93,58 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.google.mlkit.vision.text.TextRecognizer
+import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kr.engdict.app.AppViewModel
+import kr.engdict.app.data.LookupResult
+import kr.engdict.app.data.posLabel
+import java.util.concurrent.Executors
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /** OCR로 찾은 단어 하나와 사진 속 위치. */
-internal data class OcrWord(val text: String, val box: Rect)
+data class OcrWord(val text: String, val box: Rect)
 
+/** 사진 모드의 상태. 단어 화면을 보고 돌아와도 유지되도록 MainActivity에서 보관한다. */
 sealed interface CamState {
     data object Preview : CamState
     data object Processing : CamState
-    class Result internal constructor(val bitmap: Bitmap, internal val words: List<OcrWord>) : CamState
+    data class Result(val bitmap: Bitmap, val words: List<OcrWord>) : CamState
     data class Error(val message: String) : CamState
 }
 
-private val WORD_RE = Regex("[A-Za-z][A-Za-z'’-]*[A-Za-z]|[A-Za-z]")
+private enum class CamMode(val label: String) { Live("실시간"), Photo("사진") }
 
+/** 영어 단어 또는 한글 어절. */
+private val TOKEN_RE = Regex("[A-Za-z][A-Za-z'’-]*[A-Za-z]|[A-Za-z]|[가-힣]+")
+
+/** 조준 영역: 화면(=분석 이미지의 보이는 부분) 가운데, 가로 70% · 세로 9%. */
+private const val RETICLE_W = 0.70f
+private const val RETICLE_H = 0.09f
+private const val RETICLE_Y = 0.42f
+
+/** 한글+영어를 함께 읽는 ML Kit 한국어 모델(앱에 내장, 인터넷 불필요). */
+private fun newRecognizer(): TextRecognizer =
+    TextRecognition.getClient(KoreanTextRecognizerOptions.Builder().build())
+
+@kotlin.OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CameraScreen(
+    vm: AppViewModel,
     stateHolder: MutableState<CamState>,
     onOpenWord: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -114,7 +164,7 @@ fun CameraScreen(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("단어를 촬영하려면 카메라 권한이 필요해요.", textAlign = TextAlign.Center)
+            Text("단어를 비추려면 카메라 권한이 필요해요.", textAlign = TextAlign.Center)
             Button(onClick = { launcher.launch(Manifest.permission.CAMERA) }, Modifier.padding(top = 16.dp)) {
                 Text("권한 허용")
             }
@@ -122,43 +172,72 @@ fun CameraScreen(
         return
     }
 
+    var mode by rememberSaveable { mutableStateOf(CamMode.Live) }
     var state by stateHolder
     val scope = rememberCoroutineScope()
 
-    when (val s = state) {
-        CamState.Preview, CamState.Processing -> CameraPreview(
-            modifier = modifier,
-            processing = s == CamState.Processing,
-            onCapture = { capture ->
-                state = CamState.Processing
-                scope.launch {
-                    state = try {
-                        val bitmap = capture()
-                        val words = recognize(bitmap)
-                        CamState.Result(bitmap, words)
-                    } catch (e: Exception) {
-                        CamState.Error(e.message ?: "촬영에 실패했어요.")
-                    }
+    Column(modifier.fillMaxSize()) {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            CamMode.entries.forEachIndexed { i, m ->
+                SegmentedButton(
+                    selected = mode == m,
+                    onClick = { mode = m },
+                    shape = SegmentedButtonDefaults.itemShape(i, CamMode.entries.size),
+                ) { Text(m.label) }
+            }
+        }
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            when {
+                mode == CamMode.Live -> LiveCamera(vm, onOpenWord)
+                state is CamState.Result -> OcrResult(state as CamState.Result, onOpenWord, onRetake = { state = CamState.Preview })
+                state is CamState.Error -> Column(
+                    Modifier.fillMaxSize().padding(24.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text((state as CamState.Error).message)
+                    Button(onClick = { state = CamState.Preview }, Modifier.padding(top = 16.dp)) { Text("다시 찍기") }
                 }
-            },
-        )
-        is CamState.Result -> OcrResult(s, onOpenWord, onRetake = { state = CamState.Preview }, modifier)
-        is CamState.Error -> Column(
-            modifier.fillMaxSize().padding(24.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(s.message)
-            Button(onClick = { state = CamState.Preview }, Modifier.padding(top = 16.dp)) { Text("다시 찍기") }
+                else -> CameraView(
+                    analyzer = null,
+                    overlay = {},
+                    bottom = { capture ->
+                        if (state == CamState.Processing) {
+                            CircularProgressIndicator(Modifier.size(64.dp), color = Color.White)
+                        } else {
+                            FilledIconButton(
+                                onClick = {
+                                    state = CamState.Processing
+                                    scope.launch {
+                                        state = try {
+                                            val bitmap = capture()
+                                            CamState.Result(bitmap, recognize(bitmap))
+                                        } catch (e: Exception) {
+                                            CamState.Error(e.message ?: "촬영에 실패했어요.")
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.size(72.dp),
+                                colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color.White),
+                            ) { Icon(Icons.Filled.CameraAlt, "촬영", tint = Color.Black, modifier = Modifier.size(36.dp)) }
+                        }
+                    },
+                    hint = "사진을 찍은 뒤 사진 속 단어를 눌러 찾아요",
+                )
+            }
         }
     }
 }
 
+// --------------------------------------------------------------------------------------------
+// 공통 카메라 화면: 미리보기 + (선택) 실시간 분석 + 촬영 + 플래시 + 확대
+
 @Composable
-private fun CameraPreview(
-    modifier: Modifier,
-    processing: Boolean,
-    onCapture: (suspend () -> Bitmap) -> Unit,
+private fun CameraView(
+    analyzer: ImageAnalysis.Analyzer?,
+    overlay: @Composable () -> Unit,
+    bottom: @Composable (capture: suspend () -> Bitmap) -> Unit,
+    hint: String,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -166,24 +245,48 @@ private fun CameraPreview(
     val imageCapture = remember {
         ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY).build()
     }
+    val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
     var camera by remember { mutableStateOf<Camera?>(null) }
+    var torch by remember { mutableStateOf(false) }
 
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, analyzer) {
         val future = ProcessCameraProvider.getInstance(context)
+        var provider: ProcessCameraProvider? = null
         future.addListener({
-            val provider = future.get()
-            val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
-            provider.unbindAll()
-            camera = provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, imageCapture)
+            provider = future.get()
+            // 미리보기가 화면에 배치된 뒤에 viewPort를 얻어야 분석 이미지와 화면이 같은 영역을 가리킨다.
+            previewView.post {
+                val p = provider ?: return@post
+                val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
+                val group = UseCaseGroup.Builder().addUseCase(preview).addUseCase(imageCapture)
+                previewView.viewPort?.let { group.setViewPort(it) }
+                if (analyzer != null) {
+                    val analysis = ImageAnalysis.Builder()
+                        .setResolutionSelector(
+                            ResolutionSelector.Builder().setResolutionStrategy(
+                                ResolutionStrategy(AndroidSize(1280, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)
+                            ).build()
+                        )
+                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                        .build()
+                    analysis.setAnalyzer(analysisExecutor, analyzer)
+                    group.addUseCase(analysis)
+                }
+                runCatching {
+                    p.unbindAll()
+                    camera = p.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, group.build())
+                    torch = false
+                }
+            }
         }, ContextCompat.getMainExecutor(context))
-        onDispose { runCatching { future.get().unbindAll() } }
+        onDispose { runCatching { provider?.unbindAll() } }
     }
+    DisposableEffect(Unit) { onDispose { analysisExecutor.shutdown() } }
 
-    Box(modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize()) {
         AndroidView(
             factory = { previewView },
             modifier = Modifier.fillMaxSize().pointerInput(Unit) {
-                // 두 손가락으로 확대(작은 글씨 촬영용)
                 detectTransformGestures { _, _, zoom, _ ->
                     val cam = camera ?: return@detectTransformGestures
                     val current = cam.cameraInfo.zoomState.value?.zoomRatio ?: 1f
@@ -191,29 +294,187 @@ private fun CameraPreview(
                 }
             },
         )
+        overlay()
         Text(
-            "찾을 단어가 화면 안에 선명하게 들어오게 찍으세요 · 두 손가락으로 확대",
-            modifier = Modifier.align(Alignment.TopCenter).padding(12.dp),
+            "$hint · 두 손가락으로 확대",
+            modifier = Modifier.align(Alignment.TopCenter).padding(10.dp)
+                .background(Color.Black.copy(alpha = 0.4f), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
             color = Color.White,
             style = MaterialTheme.typography.bodySmall,
         )
-        Box(Modifier.align(Alignment.BottomCenter).padding(24.dp)) {
-            if (processing) {
-                CircularProgressIndicator(Modifier.size(64.dp), color = Color.White)
-            } else {
-                FilledIconButton(
-                    onClick = { onCapture { takePicture(imageCapture, context) } },
-                    modifier = Modifier.size(72.dp),
-                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color.White),
-                ) {
-                    Icon(Icons.Filled.CameraAlt, "촬영", tint = Color.Black, modifier = Modifier.size(36.dp))
-                }
-            }
+        if (camera?.cameraInfo?.hasFlashUnit() == true) {
+            FilledTonalIconButton(
+                onClick = { torch = !torch; camera?.cameraControl?.enableTorch(torch) },
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 40.dp, end = 12.dp),
+            ) { Icon(if (torch) Icons.Filled.FlashOn else Icons.Filled.FlashOff, if (torch) "플래시 끄기" else "플래시 켜기") }
+        }
+        Box(Modifier.align(Alignment.BottomCenter).padding(16.dp)) {
+            bottom { takePicture(imageCapture, context) }
         }
     }
 }
 
-private suspend fun takePicture(imageCapture: ImageCapture, context: android.content.Context): Bitmap {
+// --------------------------------------------------------------------------------------------
+// 실시간 조준 모드
+
+/** 회전 전 버퍼 좌표의 사각형을, ML Kit가 돌려주는(바로 세운) 좌표로 바꾼다. */
+private fun rotateRect(r: Rect, rotation: Int, w: Int, h: Int): Rect = when (rotation) {
+    90 -> Rect(h - r.bottom, r.left, h - r.top, r.right)
+    180 -> Rect(w - r.right, h - r.bottom, w - r.left, h - r.top)
+    270 -> Rect(r.top, w - r.right, r.bottom, w - r.left)
+    else -> Rect(r)
+}
+
+private class ReticleAnalyzer(
+    private val onCandidate: (String?) -> Unit,
+) : ImageAnalysis.Analyzer {
+    private val recognizer = newRecognizer()
+    @Volatile var paused = false
+    private var last = 0L
+
+    @OptIn(ExperimentalGetImage::class)
+    override fun analyze(image: ImageProxy) {
+        val media = image.image
+        val now = SystemClock.elapsedRealtime()
+        if (paused || media == null || now - last < 250) {
+            image.close()
+            return
+        }
+        last = now
+        val rotation = image.imageInfo.rotationDegrees
+        val visible = rotateRect(image.cropRect, rotation, image.width, image.height)
+        val cx = visible.left + visible.width() / 2f
+        val cy = visible.top + visible.height() * RETICLE_Y
+        val reticle = Rect(
+            (cx - visible.width() * RETICLE_W / 2).toInt(), (cy - visible.height() * RETICLE_H / 2).toInt(),
+            (cx + visible.width() * RETICLE_W / 2).toInt(), (cy + visible.height() * RETICLE_H / 2).toInt(),
+        )
+        recognizer.process(InputImage.fromMediaImage(media, rotation))
+            .addOnSuccessListener { text ->
+                var best: String? = null
+                var bestDist = Float.MAX_VALUE
+                for (block in text.textBlocks) for (line in block.lines) for (el in line.elements) {
+                    val box = el.boundingBox ?: continue
+                    if (!Rect.intersects(box, reticle)) continue
+                    val token = TOKEN_RE.find(el.text)?.value ?: continue
+                    val d = kotlin.math.hypot(box.exactCenterX() - cx, box.exactCenterY() - cy)
+                    if (d < bestDist) { bestDist = d; best = token }
+                }
+                onCandidate(best)
+            }
+            .addOnCompleteListener { image.close() }
+    }
+
+    fun close() = recognizer.close()
+}
+
+@Composable
+private fun LiveCamera(vm: AppViewModel, onOpenWord: (String) -> Unit) {
+    var paused by remember { mutableStateOf(false) }
+    var stableWord by remember { mutableStateOf<String?>(null) }
+    var result by remember { mutableStateOf<LookupResult?>(null) }
+    val pausedState = rememberUpdatedState(paused)
+
+    // 같은 단어가 연속 2번 인식되면(약 0.5초) 확정한다.
+    val analyzer = remember {
+        var previous: String? = null
+        ReticleAnalyzer { cand ->
+            if (pausedState.value || cand == null) { previous = cand; return@ReticleAnalyzer }
+            if (cand.equals(previous, ignoreCase = true)) stableWord = cand
+            previous = cand
+        }
+    }
+    DisposableEffect(Unit) { onDispose { analyzer.close() } }
+    LaunchedEffect(paused) { analyzer.paused = paused }
+    LaunchedEffect(stableWord) {
+        val w = stableWord ?: return@LaunchedEffect
+        val r = vm.lookup(w)
+        if (r !is LookupResult.NotFound) result = r
+    }
+
+    CameraView(
+        analyzer = analyzer,
+        overlay = { ReticleOverlay(active = !paused) },
+        bottom = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                result?.let { LiveCard(vm, it, onOpenWord) }
+                FilledTonalIconButton(onClick = { paused = !paused }, modifier = Modifier.padding(top = 8.dp).size(56.dp)) {
+                    Icon(if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause, if (paused) "다시 인식" else "멈추기")
+                }
+            }
+        },
+        hint = "찾을 단어를 네모 칸 안에 맞춰 주세요",
+    )
+}
+
+@Composable
+private fun ReticleOverlay(active: Boolean) {
+    val color = if (active) Color(0xFFFFD54F) else Color.White.copy(alpha = 0.5f)
+    Canvas(Modifier.fillMaxSize()) {
+        val w = size.width * RETICLE_W
+        val h = size.height * RETICLE_H
+        val left = (size.width - w) / 2
+        val top = size.height * RETICLE_Y - h / 2
+        drawRoundRect(color, Offset(left, top), Size(w, h), CornerRadius(12f, 12f), style = Stroke(width = 3.dp.toPx()))
+        drawLine(color, Offset(size.width / 2, top + h * 0.3f), Offset(size.width / 2, top + h * 0.7f), strokeWidth = 2.dp.toPx())
+    }
+}
+
+@Composable
+private fun LiveCard(vm: AppViewModel, result: LookupResult, onOpenWord: (String) -> Unit) {
+    Card(Modifier.fillMaxWidth().clickable {
+        when (result) {
+            is LookupResult.English -> onOpenWord(result.entry.word)
+            is LookupResult.Korean -> onOpenWord(result.entry.word)
+            else -> Unit
+        }
+    }) {
+        Column(Modifier.padding(14.dp)) {
+            when (result) {
+                is LookupResult.English -> {
+                    val e = result.entry
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) { EnglishHeader(vm, e, big = false) }
+                        WordbookStar(vm, e.word, e.senses.firstOrNull()?.ko, "en")
+                    }
+                    e.senses.take(3).forEach { s ->
+                        val label = posLabel(s.pos)
+                        Text(
+                            (if (label.isNotEmpty()) "[$label] " else "") + s.ko,
+                            style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                is LookupResult.Korean -> {
+                    val k = result.entry
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(k.word, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        WordbookStar(vm, k.word, k.senses.firstOrNull()?.en, "ko")
+                    }
+                    k.senses.take(3).forEach { s ->
+                        Text(s.en, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                else -> Unit
+            }
+            Text("눌러서 자세히 보기", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+        }
+    }
+}
+
+@Composable
+private fun WordbookStar(vm: AppViewModel, word: String, meaning: String?, lang: String) {
+    if (meaning == null) return
+    val saved = vm.isInWordbook(word)
+    IconButton(onClick = { vm.toggleWordbook(word, meaning, lang) }) {
+        Icon(if (saved) Icons.Filled.Star else Icons.Filled.StarBorder, if (saved) "단어장에서 빼기" else "단어장에 추가")
+    }
+}
+
+// --------------------------------------------------------------------------------------------
+// 사진 모드
+
+private suspend fun takePicture(imageCapture: ImageCapture, context: Context): Bitmap {
     val proxy = suspendCancellableCoroutine<ImageProxy> { cont ->
         imageCapture.takePicture(
             ContextCompat.getMainExecutor(context),
@@ -226,25 +487,22 @@ private suspend fun takePicture(imageCapture: ImageCapture, context: android.con
     return withContext(Dispatchers.Default) {
         proxy.use { img ->
             val raw = img.toBitmap()
-            val rotation = img.imageInfo.rotationDegrees
-            // 메모리와 OCR 속도를 위해 긴 변을 2048px 이하로 줄이고, 회전을 바로잡는다.
             val scale = minOf(1f, 2048f / maxOf(raw.width, raw.height))
-            val m = Matrix().apply { postScale(scale, scale); postRotate(rotation.toFloat()) }
+            val m = Matrix().apply { postScale(scale, scale); postRotate(img.imageInfo.rotationDegrees.toFloat()) }
             Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true)
         }
     }
 }
 
-/** 기기 안에 포함된 ML Kit 모델로 글자를 인식한다(인터넷 불필요). */
 private suspend fun recognize(bitmap: Bitmap): List<OcrWord> {
-    val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+    val recognizer = newRecognizer()
     try {
         val text = recognizer.process(InputImage.fromBitmap(bitmap, 0)).await()
         val out = ArrayList<OcrWord>()
         for (block in text.textBlocks) for (line in block.lines) for (el in line.elements) {
             val box = el.boundingBox ?: continue
-            val match = WORD_RE.find(el.text) ?: continue
-            out += OcrWord(match.value, box)
+            val token = TOKEN_RE.find(el.text)?.value ?: continue
+            out += OcrWord(token, box)
         }
         return out
     } finally {
@@ -252,20 +510,15 @@ private suspend fun recognize(bitmap: Bitmap): List<OcrWord> {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@kotlin.OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun OcrResult(
-    result: CamState.Result,
-    onOpenWord: (String) -> Unit,
-    onRetake: () -> Unit,
-    modifier: Modifier,
-) {
+private fun OcrResult(result: CamState.Result, onOpenWord: (String) -> Unit, onRetake: () -> Unit) {
     val bitmap = result.bitmap
     val image = remember(bitmap) { bitmap.asImageBitmap() }
     val highlight = MaterialTheme.colorScheme.primary
     val density = LocalDensity.current
 
-    Column(modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize()) {
         Text(
             if (result.words.isEmpty()) "글자를 찾지 못했어요. 더 가까이, 밝은 곳에서 찍어 보세요."
             else "사진 속 단어를 누르면 뜻을 볼 수 있어요.",
@@ -275,7 +528,6 @@ private fun OcrResult(
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
             val boxW = with(density) { maxWidth.toPx() }
             val boxH = with(density) { maxHeight.toPx() }
-            // ContentScale.Fit 과 같은 방식으로 사진 좌표 → 화면 좌표를 계산
             val scale = minOf(boxW / bitmap.width, boxH / bitmap.height)
             val offX = (boxW - bitmap.width * scale) / 2f
             val offY = (boxH - bitmap.height * scale) / 2f
@@ -286,7 +538,6 @@ private fun OcrResult(
                     detectTapGestures { p ->
                         val x = (p.x - offX) / scale
                         val y = (p.y - offY) / scale
-                        // 손가락 크기를 감안해 박스를 약간 넓혀서 판정
                         val pad = (12.dp.toPx() / scale).toInt()
                         result.words.firstOrNull { w ->
                             Rect(w.box).apply { inset(-pad, -pad) }.contains(x.toInt(), y.toInt())
@@ -295,17 +546,10 @@ private fun OcrResult(
                 },
             ) {
                 result.words.forEach { w ->
-                    drawRect(
-                        color = highlight,
-                        topLeft = Offset(offX + w.box.left * scale, offY + w.box.top * scale),
-                        size = Size(w.box.width() * scale, w.box.height() * scale),
-                        style = Stroke(width = 2.dp.toPx()),
-                    )
-                    drawRect(
-                        color = highlight.copy(alpha = 0.15f),
-                        topLeft = Offset(offX + w.box.left * scale, offY + w.box.top * scale),
-                        size = Size(w.box.width() * scale, w.box.height() * scale),
-                    )
+                    val tl = Offset(offX + w.box.left * scale, offY + w.box.top * scale)
+                    val sz = Size(w.box.width() * scale, w.box.height() * scale)
+                    drawRect(highlight, tl, sz, style = Stroke(width = 2.dp.toPx()))
+                    drawRect(highlight.copy(alpha = 0.15f), tl, sz)
                 }
             }
         }

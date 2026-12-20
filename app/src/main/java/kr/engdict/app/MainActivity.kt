@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kr.engdict.app.ui.AboutScreen
 import kr.engdict.app.ui.CamState
 import kr.engdict.app.ui.CameraScreen
 import kr.engdict.app.ui.QuizScreen
@@ -65,7 +66,15 @@ private fun App(vm: AppViewModel = viewModel()) {
     // 단어를 보고 돌아와도 촬영 결과가 유지되도록 여기서 보관한다.
     val cameraState = remember { mutableStateOf<CamState>(CamState.Preview) }
 
+    var showAbout by rememberSaveable { mutableStateOf(false) }
+
     BackHandler(enabled = wordStack.isNotEmpty()) { wordStack.removeAt(wordStack.lastIndex) }
+    BackHandler(enabled = showAbout && wordStack.isEmpty()) { showAbout = false }
+
+    if (showAbout && wordStack.isEmpty()) {
+        AboutScreen(onBack = { showAbout = false })
+        return
+    }
 
     if (wordStack.isNotEmpty()) {
         WordDetailScreen(
@@ -93,8 +102,8 @@ private fun App(vm: AppViewModel = viewModel()) {
     ) { padding ->
         val m = Modifier.padding(padding)
         when (tab) {
-            Tab.Search -> SearchScreen(vm, openWord, m)
-            Tab.Camera -> CameraScreen(cameraState, openWord, m)
+            Tab.Search -> SearchScreen(vm, openWord, onAbout = { showAbout = true }, modifier = m)
+            Tab.Camera -> CameraScreen(vm, cameraState, openWord, m)
             Tab.Wordbook -> WordbookScreen(vm, openWord, m)
             Tab.Quiz -> QuizScreen(vm, m)
         }

@@ -1,63 +1,82 @@
 # 영어 단어사전 (Android)
 
-인터넷 없이 동작하는 안드로이드용 영어 단어사전입니다. 카메라로 책이나 간판의 단어를 찍으면 기기 안에서 OCR로 글자를 읽어 뜻을 보여 줍니다.
+인터넷 없이 동작하는 안드로이드용 **영한·한영 단어사전**입니다. 초등 고학년~중학생이 쓰기 좋게 한국어 뜻을 중심으로 보여 주고, 카메라를 책에 비추면 조준선 안의 단어(영어·한글)를 기기 안에서 읽어 바로 뜻을 보여 줍니다.
 
 ## 기능
 
 | 탭 | 내용 |
 |---|---|
-| 검색 | 단어 입력과 자동완성, 뜻·품사·예문·유의어 |
-| 카메라 | 사진을 찍고 사진 속 단어를 누르면 뜻을 보여 줌(두 손가락으로 확대 가능) |
-| 단어장 | ☆로 저장한 단어 목록과 퀴즈 정답/오답 기록 |
-| 퀴즈 | 단어장 단어로 4지선다 뜻 맞히기(자주 틀린 단어가 더 자주 나옴) |
+| 검색 | 영어나 한글을 입력하면 자동으로 영→한/한→영을 고름. 자동완성, 철자 교정("혹시 receive?") |
+| 카메라 | **실시간**: 화면 가운데 조준선에 단어를 맞추면 아래 카드에 뜻이 바로 나옴(일시정지·플래시·확대). **촬영**: 사진을 찍고 단어를 눌러 뜻 보기 |
+| 단어장 | ☆로 저장한 단어와 퀴즈 정답/오답 기록 |
+| 퀴즈 | 단어장 영어 단어로 4지선다 한국어 뜻 맞히기(자주 틀린 단어가 더 자주 나옴) |
 
-* **오프라인**: 사전 데이터(WordNet 3.0, 표제어 147,306개)와 OCR 모델(ML Kit 내장형)이 APK 안에 들어 있어 설치 후 인터넷이 필요 없습니다.
-* **온라인(선택)**: 인터넷이 되면 [Free Dictionary API](https://dictionaryapi.dev)에서 발음기호와 추가 예문을 가져와 함께 보여 줍니다.
-* **활용형 처리**: `ran → run`, `mice → mouse`, `studies → study`, `dog's → dog`처럼 촬영된 단어를 기본형으로 찾아 줍니다.
+* **완전 오프라인**: 사전, OCR 모델, 발음 음성이 모두 APK 안에 들어 있어 인터넷 권한 자체가 없습니다. 광고와 데이터 수집도 없습니다.
+* **영→한**: 영어 표제어 137,496개. 사람이 만든 뜻(Wiktionary)을 먼저 보여 주고, 없으면 WordNet 뜻풀이를 기계번역한 뜻을 "자동 번역" 표시와 함께 보여 줍니다.
+* **한→영**: 한국어 표제어 121,788개. `학교에서 → 학교`, `먹었다 → 먹다`, `예뻐요 → 예쁘다`처럼 조사와 어미를 떼고 찾습니다.
+* **활용형**: `ran → run`, `mice → mouse`, `studied → study`.
+* **발음**: 발음기호(IPA)와 🔊 발음 듣기. 자주 쓰는 단어 약 7.9만 개는 미리 만든 음성(Kokoro, 미국 남자)이, 나머지 단어와 예문은 휴대폰에서 바로 합성한 음성(Piper joe, 미국 남자)이 나옵니다.
 
 ## 설치
 
-`dist/app-release.apk`를 휴대폰에 복사해 설치합니다. 설치할 때 "출처를 알 수 없는 앱" 허용이 필요합니다. 안드로이드 7.0(API 24) 이상의 ARM 휴대폰에서 동작하며 APK 크기는 약 33MB입니다.
-
-> 이 APK는 디버그 키로 서명되어 있습니다. Play 스토어에 올리려면 직접 만든 서명 키로 다시 빌드해야 합니다.
+GitHub Releases의 `app-release.apk`를 휴대폰에 내려받아 설치합니다("출처를 알 수 없는 앱" 허용 필요). 안드로이드 7.0(API 24) 이상 ARM 휴대폰용이며 APK는 약 300MB입니다. 디버그 키로 서명되어 있습니다.
 
 ## 빌드
 
+용량이 큰 생성 파일(사전 DB, 발음 묶음, 음성 모델, 음성 엔진 라이브러리)은 git에 넣지 않습니다. 아래 순서로 만든 뒤 빌드합니다. 원본 데이터를 받는 곳은 `docs/requirements.md` 7장에 있습니다.
+
 ```bash
-# Android SDK 경로 지정
+# 0) Android SDK 경로
 echo "sdk.dir=/path/to/Android/sdk" > local.properties
+
+# 1) 음성 엔진(sherpa-onnx 1.12.40 Android AAR, Apache 2.0)
+curl -L -o app/libs/sherpa-onnx-1.12.40.aar \
+  https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.12.40/sherpa-onnx-1.12.40.aar
+
+# 2) 사전 DB (원본 데이터는 dict-sources/ 아래에 둠)
+python3 tools/build_dictionary.py <wordnet 폴더> app/src/main/assets/dictionary.db
+
+# 3) 발음: Kokoro로 단어 음성을 만들고 묶음 파일로 합침
+python3 tools/generate_tts_audio.py <kokoro-en-v0_19 폴더> dict-sources/kokoro_words.txt dict-sources/audio-kokoro
+python3 tools/pack_audio.py app/src/main/assets/dictionary.db app/src/main/assets/audio.bin --kokoro dict-sources/audio-kokoro
+
+# 4) 기기 내 합성 음성 모델(Piper en_US-joe-medium, sherpa-onnx 배포본)
+#    vits-piper-en_US-joe-medium 폴더의 .onnx, tokens.txt, espeak-ng-data를
+#    app/src/main/assets/tts/vits-piper-en_US-joe-medium/ 에 복사
+
+./gradlew testDebugUnitTest    # 실제 사전 DB로 검색 동작을 확인하는 테스트 포함
 ./gradlew assembleRelease      # app/build/outputs/apk/release/app-release.apk
-./gradlew assembleDebug        # 에뮬레이터(x86)용 포함
-```
-
-사전 DB를 다시 만들려면:
-
-```bash
-curl -LO https://raw.githubusercontent.com/nltk/nltk_data/gh-pages/packages/corpora/wordnet.zip
-unzip wordnet.zip
-python3 tools/build_dictionary_db.py wordnet app/src/main/assets/dictionary.db
 ```
 
 ## 구조
 
 ```
 app/src/main/java/kr/engdict/app/
-  MainActivity.kt           하단 탭과 화면 전환
-  AppViewModel.kt           검색·단어장·퀴즈 로직
-  data/DictionaryRepository 내장 사전(SQLite) 조회와 기본형 찾기
-  data/Morphy.kt            WordNet morphy 규칙(활용형 → 기본형)
-  data/OnlineDictionary.kt  온라인 API(선택)
-  data/WordbookRepository   단어장 저장
-  ui/CameraScreen.kt        CameraX 촬영과 ML Kit OCR, 단어 선택
-  ui/…                      검색·상세·단어장·퀴즈 화면
-tools/build_dictionary_db.py  WordNet을 SQLite로 변환
+  MainActivity.kt              하단 탭과 화면 전환
+  AppViewModel.kt              검색·단어장·퀴즈·발음 로직
+  data/DictionaryRepository    내장 사전(SQLite) 조회: 언어 판별, 기본형, 자동완성, 철자 교정
+  data/Morphy.kt               영어 활용형 → 기본형 규칙
+  data/KoreanStemmer.kt        한국어 조사·복수 접미사 떼기
+  data/SpellCorrector.kt       철자 교정(편집 거리)
+  data/WordbookRepository      단어장 저장
+  audio/PronunciationPlayer    묶음 발음 재생, 없으면 Piper로 합성
+  ui/CameraScreen.kt           CameraX + ML Kit 한국어 OCR(실시간 조준·촬영)
+  ui/…                         검색·단어·단어장·퀴즈·앱 정보 화면
+tools/
+  build_dictionary.py          여러 사전을 합쳐 SQLite 사전 DB 생성
+  translate_definitions.py     WordNet 뜻풀이 기계번역(M2M100 1.2B)
+  generate_tts_audio.py        Kokoro로 단어 발음 파일 생성
+  pack_audio.py                발음 파일을 audio.bin으로 묶고 DB에 위치 기록
+  fetch_pronunciations.py      (선택) Wikimedia 원어민 녹음 받기
+data/wordnet-definitions-ko.tsv  WordNet 뜻풀이 116,697개의 한국어 기계번역
+docs/requirements.md          요구사항과 데이터 조사
 ```
 
-## 라이선스 고지
+## 라이선스
 
-WordNet 3.0 Copyright 2006 by Princeton University. All rights reserved. (WordNet License에 따라 사용)
-
-## 사전 데이터 만들기 (v2 작업 중)
-
-- `data/wordnet-definitions-ko.tsv`: WordNet 영어 뜻풀이 116,697개의 한국어 기계번역 (M2M100 1.2B, MIT). `tools/translate_definitions.py`로 생성했으며, 앱에서는 "자동 번역"으로 표시할 예정입니다.
-- 원본 사전 데이터를 받는 방법과 출처는 `docs/requirements.md` 7장에 있습니다.
+* 코드: Apache License 2.0 (`LICENSE`)
+* 사전 데이터(가공한 DB, 기계번역 파일): CC BY-SA 4.0. 원본 출처와 라이선스는 앱의 "앱 정보 · 사전 출처" 화면과 `docs/requirements.md` 7장에 있습니다.
+  - Wiktionary(Wiktextract/kaikki.org) CC BY-SA 4.0, cc-kedict CC BY-SA 3.0, Kengdic MPL 2.0, Tatoeba CC BY 2.0 FR, CMUdict BSD
+  - WordNet 3.0 Copyright 2006 by Princeton University. All rights reserved. (WordNet License)
+* 음성: Kokoro v0.19 (Apache 2.0), Piper en_US-joe-medium (CC0), sherpa-onnx (Apache 2.0)
+* OCR: Google ML Kit Text Recognition (Korean)

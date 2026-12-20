@@ -9,16 +9,16 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kr.engdict.app.audio.PronunciationPlayer
+import kr.engdict.app.data.AudioRef
 import kr.engdict.app.data.DictionaryRepository
-import kr.engdict.app.data.Entry
-import kr.engdict.app.data.OnlineDictionary
-import kr.engdict.app.data.OnlineInfo
+import kr.engdict.app.data.LookupResult
 import kr.engdict.app.data.WordbookItem
 import kr.engdict.app.data.WordbookRepository
 import kotlin.random.Random
 
 data class QuizQuestion(
-    val lemma: String,
+    val word: String,
     val options: List<String>,
     val answerIndex: Int,
 )
@@ -26,6 +26,7 @@ data class QuizQuestion(
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val dict = DictionaryRepository(app)
     private val wordbook = WordbookRepository(app)
+    private val player = PronunciationPlayer(app)
 
     var wordbookItems by mutableStateOf<List<WordbookItem>>(emptyList())
         private set
@@ -35,6 +36,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             dict.warmUp()
             val items = wordbook.all()
             withContext(Dispatchers.Main) { wordbookItems = items }
+            runCatching { player.warmUp() }
         }
     }
 
@@ -45,51 +47,61 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    suspend fun lookup(word: String): Entry? = withContext(Dispatchers.IO) { dict.lookup(word) }
-
-    suspend fun online(word: String): OnlineInfo? = withContext(Dispatchers.IO) { OnlineDictionary.fetch(word) }
+    suspend fun lookup(text: String): LookupResult = withContext(Dispatchers.IO) { dict.lookup(text) }
 
     suspend fun suggestions(prefix: String): List<String> = withContext(Dispatchers.IO) { dict.suggestions(prefix) }
 
-    fun isInWordbook(lemma: String): Boolean = wordbookItems.any { it.lemma == lemma }
+    fun play(word: String, audio: AudioRef?) {
+        viewModelScope.launch { runCatching { player.play(word, audio) } }
+    }
 
-    fun toggleWordbook(lemma: String, definition: String) {
+    fun speak(text: String) {
+        viewModelScope.launch { runCatching { player.speak(text) } }
+    }
+
+    fun isInWordbook(word: String): Boolean = wordbookItems.any { it.word == word }
+
+    fun toggleWordbook(word: String, meaning: String, lang: String) {
         viewModelScope.launch(Dispatchers.IO) {
-            if (wordbook.contains(lemma)) wordbook.remove(lemma) else wordbook.add(lemma, definition)
+            if (wordbook.contains(word)) wordbook.remove(word) else wordbook.add(word, meaning, lang)
             refreshWordbook()
         }
     }
 
-    fun removeFromWordbook(lemma: String) {
+    fun removeFromWordbook(word: String) {
         viewModelScope.launch(Dispatchers.IO) {
-            wordbook.remove(lemma)
+            wordbook.remove(word)
             refreshWordbook()
         }
     }
 
-    /** 단어장에서 한 단어를 골라 4지선다 문제를 만든다. 자주 틀린 단어가 더 자주 나온다. */
+    /** 단어장의 영어 단어로 "한국어 뜻 고르기" 4지선다 문제를 만든다. 자주 틀린 단어가 더 자주 나온다. */
     suspend fun nextQuestion(previous: String?): QuizQuestion? = withContext(Dispatchers.IO) {
-        val items = wordbook.all()
+        val items = wordbook.all().filter { it.lang == "en" }
         if (items.isEmpty()) return@withContext null
-        val pool = if (items.size > 1) items.filter { it.lemma != previous } else items
+        val pool = if (items.size > 1) items.filter { it.word != previous } else items
         val weights = pool.map { (1 + it.wrong * 2 - it.correct).coerceIn(1, 10) }
         var r = Random.nextInt(weights.sum())
         val target = pool[weights.indexOfFirst { w -> (r < w).also { r -= w } }]
 
         val distractors = LinkedHashSet<String>()
-        items.filter { it.lemma != target.lemma && it.definition != target.definition }
-            .shuffled().take(3).forEach { distractors += it.definition }
+        items.filter { it.word != target.word && it.meaning != target.meaning }
+            .shuffled().take(3).forEach { distractors += it.meaning }
         if (distractors.size < 3) {
-            distractors += dict.randomDefinitions(3 - distractors.size, setOf(target.definition))
+            distractors += dict.randomKoreanMeanings(3 - distractors.size, setOf(target.meaning))
         }
-        val options = (distractors.take(3) + target.definition).shuffled()
-        QuizQuestion(target.lemma, options, options.indexOf(target.definition))
+        val options = (distractors.take(3) + target.meaning).shuffled()
+        QuizQuestion(target.word, options, options.indexOf(target.meaning))
     }
 
-    fun recordAnswer(lemma: String, correct: Boolean) {
+    fun recordAnswer(word: String, correct: Boolean) {
         viewModelScope.launch(Dispatchers.IO) {
-            wordbook.recordAnswer(lemma, correct)
+            wordbook.recordAnswer(word, correct)
             refreshWordbook()
         }
+    }
+
+    override fun onCleared() {
+        player.release()
     }
 }

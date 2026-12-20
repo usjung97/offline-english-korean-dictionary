@@ -1,0 +1,86 @@
+package kr.engdict.app.data
+
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.SQLiteMode
+
+/** 앱에 들어가는 실제 사전 DB(assets/dictionary.db)로 검색 동작을 확인한다. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+@SQLiteMode(SQLiteMode.Mode.LEGACY)
+class DictionaryRepositoryTest {
+    // Robolectric은 테스트마다 앱 환경을 새로 만들므로 저장소도 테스트마다 새로 연다.
+    private val repo by lazy { DictionaryRepository(ApplicationProvider.getApplicationContext()) }
+
+    private fun en(q: String) = (repo.lookup(q) as? LookupResult.English)?.entry
+    private fun ko(q: String) = (repo.lookup(q) as? LookupResult.Korean)?.entry
+
+    @Test fun englishWordHasKoreanMeaningIpaAndAudio() {
+        val e = en("apple")
+        assertNotNull(e)
+        assertTrue(e!!.senses.any { "사과" in it.ko })
+        assertNotNull(e.ipa)
+        assertNotNull(e.audio)
+    }
+
+    @Test fun inflectedEnglishFindsBaseForm() {
+        assertEquals("run", en("ran")?.word)
+        assertEquals("mouse", en("mice")?.word)
+        assertEquals("study", en("studied")?.word)
+        assertEquals("dog", en("Dogs")?.word)
+        assertEquals("go", en("went")?.word)
+        // 그 자체로 표제어인 단어는 그대로 보여 주고, 기본형은 따로 안내한다.
+        assertEquals("better", en("better")?.word)
+        val saw = en("saw")!!
+        assertEquals("saw", saw.word)
+        assertTrue("see" in saw.baseForms)
+    }
+
+    @Test fun rareWordHasMachineTranslation() {
+        val e = en("ubiquitous")
+        assertNotNull(e)
+        assertTrue(e!!.senses.isNotEmpty())
+    }
+
+    @Test fun koreanWordAndForms() {
+        assertTrue(ko("사과")!!.senses.any { it.en.contains("apple", ignoreCase = true) })
+        assertEquals("학교", ko("학교에서")?.word)
+        assertEquals("먹다", ko("먹었다")?.word)
+        assertEquals("아름답다", ko("아름다운")?.word)
+        assertEquals("가다", ko("갔다")?.word)
+        assertEquals("예쁘다", ko("예뻐요")?.word)
+        assertEquals("친구", ko("친구들과")?.word)
+    }
+
+    @Test fun misspellingSuggestsCorrection() {
+        val r = repo.lookup("recieve")
+        assertTrue(r is LookupResult.NotFound)
+        assertTrue((r as LookupResult.NotFound).didYouMean.toString(), "receive" in r.didYouMean)
+    }
+
+    @Test fun wrongFirstLetterStillSuggests() {
+        val r = repo.lookup("nowledge") as LookupResult.NotFound
+        assertTrue(r.didYouMean.toString(), "knowledge" in r.didYouMean)
+    }
+
+    @Test fun wordbookRoundTrip() {
+        val wb = WordbookRepository(ApplicationProvider.getApplicationContext())
+        wb.add("apple", "사과", "en")
+        assertTrue(wb.contains("apple"))
+        wb.recordAnswer("apple", false)
+        assertEquals(1, wb.all().first { it.word == "apple" }.wrong)
+        wb.remove("apple")
+        assertTrue(!wb.contains("apple"))
+    }
+
+    @Test fun autocomplete() {
+        assertTrue(repo.suggestions("appl").contains("apple"))
+        assertTrue(repo.suggestions("사").contains("사과"))
+    }
+}
