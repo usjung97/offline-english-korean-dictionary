@@ -1,0 +1,46 @@
+사전 데이터 라이선스
+
+이 앱의 사전 데이터(dictionary.db)는 아래 원본을 합치고 고친 것이며,
+전체를 Creative Commons Attribution-ShareAlike 4.0 International(CC BY-SA 4.0)로 배포합니다.
+가공한 데이터와 만드는 스크립트: https://github.com/usjung97/offline-english-korean-dictionary
+
+고친 내용: 여러 사전의 표제어를 합치고, 뜻을 정리·걸러 내고(어린이에게 맞지 않는 뜻 등),
+WordNet 영어 뜻풀이를 기계번역했으며, 발음기호와 활용형 표를 덧붙였습니다.
+
+----------------------------------------------------------------------
+Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)
+https://creativecommons.org/licenses/by-sa/4.0/legalcode
+
+  - 저작자 표시: 원저작자와 출처를 표시해야 합니다.
+  - 동일조건변경허락: 고친 결과물도 같은 라이선스로 배포해야 합니다.
+  - 상업적 이용을 포함해 복제·배포·개작할 수 있습니다.
+  - 보증 없음.
+
+적용 원본:
+  * 영어 Wiktionary, 한국어 Wiktionary — Wiktionary 기여자
+    (kaikki.org, Tatu Ylonen의 Wiktextract 추출본). CC BY-SA 3.0 / 4.0
+    https://en.wiktionary.org  https://ko.wiktionary.org  https://kaikki.org
+  * cc-kedict — Masato Hagiwara 외. CC BY-SA 3.0
+    https://github.com/mhagiwara/cc-kedict
+    https://creativecommons.org/licenses/by-sa/3.0/legalcode
+    (CC BY-SA 3.0 자료는 CC BY-SA 4.0으로 개작해 배포할 수 있습니다.)
+
+----------------------------------------------------------------------
+Creative Commons Attribution 2.0 France (CC BY 2.0 FR)
+https://creativecommons.org/licenses/by/2.0/fr/legalcode
+
+  * Tatoeba 영·한 대역 예문 — Tatoeba 기여자, https://tatoeba.org
+
+----------------------------------------------------------------------
+Mozilla Public License 2.0 (MPL 2.0)
+https://www.mozilla.org/en-US/MPL/2.0/
+
+  * Kengdic 한영 사전 — Joe Speigle 외
+    원본(소스 형태)은 https://github.com/garfieldnate/kengdic 에서 받을 수 있습니다.
+    Kengdic에서 온 항목은 MPL 2.0 조건이 함께 적용됩니다.
+
+----------------------------------------------------------------------
+그 밖의 원본(전문은 앱 정보 화면의 각 항목)
+  * WordNet 3.0 — Princeton University, WordNet License
+  * CMUdict — Carnegie Mellon University, BSD-2-Clause
+  * 자동 번역 — M2M100 1.2B (Meta, MIT License) 모델로 만든 번역문

@@ -38,6 +38,12 @@ class DictionaryRepository(private val context: Context) {
 
     fun warmUp() { db }
 
+    /** 음성 합성용 발음기호(CMUdict에서 만든 en_phon 표). 소문자 단어로 찾는다. */
+    fun phonemes(word: String): String? =
+        db.rawQuery("SELECT ph FROM en_phon WHERE word = ?", arrayOf(word)).use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+
     // ------------------------------------------------------------------ 검색
 
     /** 입력/촬영한 글자를 영어 또는 한국어 사전에서 찾는다(글자 종류로 자동 판별). */

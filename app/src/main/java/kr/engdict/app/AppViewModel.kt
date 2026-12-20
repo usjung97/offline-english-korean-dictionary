@@ -26,7 +26,7 @@ data class QuizQuestion(
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val dict = DictionaryRepository(app)
     private val wordbook = WordbookRepository(app)
-    private val player = PronunciationPlayer(app)
+    private val player = PronunciationPlayer(app) { dict.phonemes(it) }
 
     var wordbookItems by mutableStateOf<List<WordbookItem>>(emptyList())
         private set

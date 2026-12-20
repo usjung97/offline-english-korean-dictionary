@@ -15,7 +15,7 @@
 * **영→한**: 영어 표제어 137,496개. 사람이 만든 뜻(Wiktionary)을 먼저 보여 주고, 없으면 WordNet 뜻풀이를 기계번역한 뜻을 "자동 번역" 표시와 함께 보여 줍니다.
 * **한→영**: 한국어 표제어 121,788개. `학교에서 → 학교`, `먹었다 → 먹다`, `예뻐요 → 예쁘다`처럼 조사와 어미를 떼고 찾습니다.
 * **활용형**: `ran → run`, `mice → mouse`, `studied → study`.
-* **발음**: 발음기호(IPA)와 🔊 발음 듣기. 자주 쓰는 단어 약 7.9만 개는 미리 만든 음성(Kokoro, 미국 남자)이, 나머지 단어와 예문은 휴대폰에서 바로 합성한 음성(Piper joe, 미국 남자)이 나옵니다.
+* **발음**: 발음기호(IPA)와 🔊 발음 듣기. 자주 쓰는 단어 약 7.9만 개는 미리 만든 음성(Kokoro, 미국 남자)이, 나머지 단어와 예문은 휴대폰에서 바로 합성한 음성(Norman, 미국 남자, 퍼블릭 도메인)이 나옵니다.
 
 ## 설치
 
@@ -29,20 +29,19 @@ GitHub Releases의 `app-release.apk`를 휴대폰에 내려받아 설치합니�
 # 0) Android SDK 경로
 echo "sdk.dir=/path/to/Android/sdk" > local.properties
 
-# 1) 음성 엔진(sherpa-onnx 1.12.40 Android AAR, Apache 2.0)
-curl -L -o app/libs/sherpa-onnx-1.12.40.aar \
-  https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.12.40/sherpa-onnx-1.12.40.aar
-
-# 2) 사전 DB (원본 데이터는 dict-sources/ 아래에 둠)
+# 1) 사전 DB (원본 데이터는 dict-sources/ 아래에 둠)
 python3 tools/build_dictionary.py <wordnet 폴더> app/src/main/assets/dictionary.db
 
-# 3) 발음: Kokoro로 단어 음성을 만들고 묶음 파일로 합침
+# 2) 발음: Kokoro로 단어 음성을 만들고 묶음 파일로 합침
 python3 tools/generate_tts_audio.py <kokoro-en-v0_19 폴더> dict-sources/kokoro_words.txt dict-sources/audio-kokoro
 python3 tools/pack_audio.py app/src/main/assets/dictionary.db app/src/main/assets/audio.bin --kokoro dict-sources/audio-kokoro
 
-# 4) 기기 내 합성 음성 모델(Piper en_US-joe-medium, sherpa-onnx 배포본)
-#    vits-piper-en_US-joe-medium 폴더의 .onnx, tokens.txt, espeak-ng-data를
-#    app/src/main/assets/tts/vits-piper-en_US-joe-medium/ 에 복사
+# 3) 기기 내 합성: 발음 표(CMUdict → IPA)와 Norman 음성 모델(퍼블릭 도메인)
+python3 tools/add_phonemes.py app/src/main/assets/dictionary.db
+for f in en_US-norman-medium.onnx en_US-norman-medium.onnx.json; do
+  curl -L -o app/src/main/assets/tts/$f \
+    https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/norman/medium/$f
+done
 
 ./gradlew testDebugUnitTest    # 실제 사전 DB 검색 테스트, 카메라 화면 그림(app/build/screenshots/) 포함
 ./gradlew assembleRelease      # app/build/outputs/apk/release/app-release.apk
@@ -59,7 +58,8 @@ app/src/main/java/kr/engdict/app/
   data/KoreanStemmer.kt        한국어 조사·복수 접미사 떼기
   data/SpellCorrector.kt       철자 교정(편집 거리)
   data/WordbookRepository      단어장 저장
-  audio/PronunciationPlayer    묶음 발음 재생, 없으면 Piper로 합성
+  audio/PronunciationPlayer    묶음 발음 재생, 없으면 Norman 음성으로 합성
+  audio/Phonemizer, PiperVoice 발음기호 변환(espeak-ng 없이)과 ONNX Runtime 실행
   ui/CameraScreen.kt           CameraX + ML Kit 한국어 OCR(실시간 조준)
   ui/WordTracker.kt            실시간 인식 결과를 모아 단어 확정
   ui/…                         검색·단어·단어장·퀴즈·앱 정보 화면
@@ -76,8 +76,6 @@ docs/requirements.md          요구사항과 데이터 조사
 ## 라이선스
 
 * 코드: Apache License 2.0 (`LICENSE`)
-* 사전 데이터(가공한 DB, 기계번역 파일): CC BY-SA 4.0. 원본 출처와 라이선스는 앱의 "앱 정보 · 사전 출처" 화면과 `docs/requirements.md` 7장에 있습니다.
-  - Wiktionary(Wiktextract/kaikki.org) CC BY-SA 4.0, cc-kedict CC BY-SA 3.0, Kengdic MPL 2.0, Tatoeba CC BY 2.0 FR, CMUdict BSD
-  - WordNet 3.0 Copyright 2006 by Princeton University. All rights reserved. (WordNet License)
-* 음성: Kokoro v0.19 (Apache 2.0), Piper en_US-joe-medium (CC0), sherpa-onnx (Apache 2.0)
-* OCR: Google ML Kit Text Recognition (Korean)
+* 사전 데이터(가공한 DB, 기계번역 파일): CC BY-SA 4.0
+* 들어 있는 제3자 데이터·라이브러리·음성 모델과 각 라이선스는 [`NOTICE.md`](NOTICE.md)에 정리했습니다. 앱 안의 "앱 정보 · 사전 출처" 화면에서도 라이선스 전문을 볼 수 있습니다.
+* 앱에는 GPL 구성요소가 들어 있지 않습니다(v2.4부터 espeak-ng·sherpa-onnx 제외).

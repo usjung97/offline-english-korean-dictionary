@@ -12,8 +12,8 @@ android {
         applicationId = "kr.engdict.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 5
-        versionName = "2.3"
+        versionCode = 6
+        versionName = "2.4"
     }
 
     buildTypes {
@@ -67,8 +67,9 @@ dependencies {
     // OCR: 한글+영어를 읽는 한국어 모델, APK에 포함된(bundled) 버전 → 설치 직후부터 인터넷 없이 동작
     implementation("com.google.mlkit:text-recognition-korean:16.0.1")
 
-    // 기기 내 음성 합성(Piper): sherpa-onnx Android 라이브러리 (Apache 2.0)
-    implementation(files("libs/sherpa-onnx-1.12.40.aar"))
+    // 기기 내 음성 합성: Piper 형식의 Norman 음성 모델을 ONNX Runtime(MIT)으로 직접 실행
+    // (espeak-ng(GPL-3.0)가 들어 있는 sherpa-onnx는 쓰지 않는다)
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")

@@ -3,40 +3,68 @@ package kr.engdict.app.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kr.engdict.app.BuildConfig
 
 private val SOURCES = listOf(
-    "영어 Wiktionary · 한국어 Wiktionary" to "영한·한영 뜻, 발음기호, 예문. kaikki.org(Wiktextract) 추출본. CC BY-SA 3.0/4.0, Wiktionary 기여자.",
+    "영어 Wiktionary · 한국어 Wiktionary" to "영한·한영 뜻, 발음기호, 예문. kaikki.org(Wiktextract) 추출본. Wiktionary 기여자. CC BY-SA 3.0/4.0.",
     "WordNet 3.0" to "영어 표제어, 활용형 표, 자동 번역의 원문. Copyright 2006 Princeton University. WordNet License.",
-    "자동 번역 뜻" to "WordNet 뜻풀이를 M2M100 1.2B(Meta, MIT 라이선스) 모델로 번역. \"자동 번역\"으로 표시.",
+    "자동 번역 뜻" to "WordNet 뜻풀이를 M2M100 1.2B(Meta, MIT 라이선스) 모델로 번역. \"자동 번역\"으로 표시. WordNet License + CC BY-SA 4.0.",
     "cc-kedict" to "한영 사전. Masato Hagiwara 외. CC BY-SA 3.0.",
-    "Kengdic" to "한영 사전 보충. Joe Speigle 외. MPL 2.0 / LGPL.",
-    "Tatoeba" to "영·한 대역 예문. tatoeba.org. CC BY 2.0 FR.",
-    "CMUdict" to "영어 발음기호 보충. Carnegie Mellon University. BSD 라이선스.",
-    "발음 음성 (미리 녹음)" to "Kokoro-82M (hexgrad), 미국 남자 음성 am_adam. Apache 2.0.",
-    "발음 음성 (기기 합성)" to "Piper 음성 en_US-joe-medium (CC0), sherpa-onnx (Apache 2.0)로 실행.",
-    "글자 인식(OCR)" to "Google ML Kit Text Recognition (한국어 모델).",
+    "Kengdic" to "한영 사전 보충. Joe Speigle 외. MPL 2.0. 원본: github.com/garfieldnate/kengdic",
+    "Tatoeba" to "영·한 대역 예문. tatoeba.org 기여자. CC BY 2.0 FR.",
+    "CMUdict" to "영어 발음기호 보충, 기기 내 음성 합성용 발음 표. Carnegie Mellon University. BSD-2-Clause.",
+    "발음 음성 (미리 만듦)" to "Kokoro-82M v0.19(hexgrad), 미국 남자 목소리 am_adam으로 만든 79,127단어. Apache 2.0.",
+    "발음 음성 (기기 합성)" to "Piper 형식 목소리 en_US-norman-medium(Bryce Beattie, LibriVox 녹음으로 학습). 퍼블릭 도메인.",
+    "ONNX Runtime" to "기기에서 음성 모델을 실행. Microsoft. MIT 라이선스.",
+    "글자 인식 (카메라·손글씨)" to "Google ML Kit Text Recognition(한국어 모델). Google ML Kit 이용약관(developers.google.com/ml-kit/terms).",
+    "AndroidX · Jetpack Compose · CameraX · Kotlin" to "화면, 카메라, 코루틴 등 앱의 기본 라이브러리. Apache 2.0.",
+)
+
+/** 앱 안에 넣은 라이선스 전문(assets/licenses). */
+private val LICENSE_FILES = listOf(
+    "고지 전체 (NOTICE)" to "licenses/NOTICE.md",
+    "Apache License 2.0 (앱 코드, AndroidX, Compose, Kotlin, Kokoro)" to "licenses/apache-2.0.txt",
+    "MIT License (ONNX Runtime)" to "licenses/mit-onnxruntime.txt",
+    "WordNet License" to "licenses/wordnet.txt",
+    "CMUdict License (BSD-2-Clause)" to "licenses/cmudict.txt",
+    "Creative Commons · MPL (사전 데이터)" to "licenses/data-licenses.txt",
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AboutScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    var shown by remember { mutableStateOf<Pair<String, String>?>(null) }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -55,13 +83,42 @@ fun AboutScreen(onBack: () -> Unit) {
                     "카메라 사진과 검색 기록은 기기 밖으로 나가지 않습니다.",
                 style = MaterialTheme.typography.bodyMedium,
             )
-            Text("앱 코드: Apache License 2.0 · 사전 데이터: CC BY-SA 4.0", style = MaterialTheme.typography.bodyMedium)
+            Text(
+                "앱 코드: Apache License 2.0 · 사전 데이터: CC BY-SA 4.0\n" +
+                    "소스와 사전 데이터: github.com/usjung97/offline-english-korean-dictionary",
+                style = MaterialTheme.typography.bodyMedium,
+            )
             SOURCES.forEach { (name, desc) ->
                 Column {
                     Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Text(desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            HorizontalDivider()
+            Text("라이선스 전문", style = MaterialTheme.typography.titleMedium)
+            LICENSE_FILES.forEach { (title, path) ->
+                OutlinedButton(
+                    onClick = {
+                        val body = runCatching { context.assets.open(path).bufferedReader().use { it.readText() } }
+                            .getOrDefault("(파일을 열 수 없어요)")
+                        shown = title to body
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(title) }
+            }
         }
+    }
+
+    shown?.let { (title, body) ->
+        AlertDialog(
+            onDismissRequest = { shown = null },
+            confirmButton = { TextButton(onClick = { shown = null }) { Text("닫기") } },
+            title = { Text(title) },
+            text = {
+                Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
+                    Text(body, fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 15.sp)
+                }
+            },
+        )
     }
 }
