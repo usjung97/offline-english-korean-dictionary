@@ -14,6 +14,7 @@ import androidx.annotation.OptIn
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ExperimentalGetImage
+import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
@@ -41,6 +42,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -200,7 +203,7 @@ fun CameraScreen(
                 }
                 else -> CameraView(
                     analyzer = null,
-                    overlay = {},
+                    overlay = { _ -> },
                     bottom = { capture ->
                         if (state == CamState.Processing) {
                             CircularProgressIndicator(Modifier.size(64.dp), color = Color.White)
@@ -235,7 +238,7 @@ fun CameraScreen(
 @Composable
 private fun CameraView(
     analyzer: ImageAnalysis.Analyzer?,
-    overlay: @Composable () -> Unit,
+    overlay: @Composable (focusAt: (xFraction: Float, yFraction: Float) -> Unit) -> Unit,
     bottom: @Composable (capture: suspend () -> Bitmap) -> Unit,
     hint: String,
 ) {
@@ -294,7 +297,11 @@ private fun CameraView(
                 }
             },
         )
-        overlay()
+        overlay { fx, fy ->
+            val cam = camera ?: return@overlay
+            val point = previewView.meteringPointFactory.createPoint(previewView.width * fx, previewView.height * fy)
+            runCatching { cam.cameraControl.startFocusAndMetering(FocusMeteringAction.Builder(point).build()) }
+        }
         Text(
             "$hint · 두 손가락으로 확대",
             modifier = Modifier.align(Alignment.TopCenter).padding(10.dp)
@@ -371,58 +378,96 @@ private class ReticleAnalyzer(
 @Composable
 private fun LiveCamera(vm: AppViewModel, onOpenWord: (String) -> Unit) {
     var paused by remember { mutableStateOf(false) }
-    var stableWord by remember { mutableStateOf<String?>(null) }
+    var reading by remember { mutableStateOf<String?>(null) }      // 지금 조준선 안에서 읽힌 글자
+    var shownWord by remember { mutableStateOf<String?>(null) }    // 카드에 보여 주는 단어
+    var lookupKey by remember { mutableStateOf(0) }
     var result by remember { mutableStateOf<LookupResult?>(null) }
     val pausedState = rememberUpdatedState(paused)
+    val shownState = rememberUpdatedState(shownWord)
 
-    // 같은 단어가 연속 2번 인식되면(약 0.5초) 확정한다.
+    // 최근 3번 중 2번 같은 글자가 읽히면 확정한다. 조준선을 눌렀으면 다음에 읽힌 글자를 바로 확정한다.
+    val tracker = remember { WordTracker() }
     val analyzer = remember {
-        var previous: String? = null
         ReticleAnalyzer { cand ->
-            if (pausedState.value || cand == null) { previous = cand; return@ReticleAnalyzer }
-            if (cand.equals(previous, ignoreCase = true)) stableWord = cand
-            previous = cand
+            if (pausedState.value) return@ReticleAnalyzer
+            reading = cand
+            val stable = tracker.offer(cand) ?: return@ReticleAnalyzer
+            val forced = tracker.consumeForced()
+            if (forced || !stable.equals(shownState.value, ignoreCase = true)) {
+                shownWord = stable
+                lookupKey++
+            }
         }
     }
     DisposableEffect(Unit) { onDispose { analyzer.close() } }
     LaunchedEffect(paused) { analyzer.paused = paused }
-    LaunchedEffect(stableWord) {
-        val w = stableWord ?: return@LaunchedEffect
-        val r = vm.lookup(w)
-        if (r !is LookupResult.NotFound) result = r
+    LaunchedEffect(lookupKey) {
+        val w = shownWord ?: return@LaunchedEffect
+        result = vm.lookup(w)   // 사전에 없는 단어여도 결과를 바꿔, 이전 단어가 남아 있지 않게 한다.
+    }
+
+    // 조준선을 누르면: 멈춤을 풀고, 그 자리에 초점을 다시 맞추고, 처음부터 다시 읽는다.
+    fun refresh(focusAt: (Float, Float) -> Unit) {
+        paused = false
+        tracker.reset(force = true)
+        reading = null
+        focusAt(0.5f, RETICLE_Y)
     }
 
     CameraView(
         analyzer = analyzer,
-        overlay = { ReticleOverlay(active = !paused) },
+        overlay = { focusAt -> ReticleOverlay(active = !paused, reading = reading, onTap = { refresh(focusAt) }) },
         bottom = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                result?.let { LiveCard(vm, it, onOpenWord) }
+                // 조준선 안의 글자가 카드의 단어와 달라지면 카드를 흐리게 해 '바뀌는 중'임을 보여 준다.
+                val updating = !paused && reading != null && !reading.equals(shownWord, ignoreCase = true)
+                result?.let { LiveCard(vm, it, onOpenWord, dimmed = updating) }
                 FilledTonalIconButton(onClick = { paused = !paused }, modifier = Modifier.padding(top = 8.dp).size(56.dp)) {
                     Icon(if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause, if (paused) "다시 인식" else "멈추기")
                 }
             }
         },
-        hint = "찾을 단어를 네모 칸 안에 맞춰 주세요",
+        hint = "단어를 노란 칸에 맞추세요 · 칸을 누르면 다시 읽기",
     )
 }
 
 @Composable
-private fun ReticleOverlay(active: Boolean) {
+private fun ReticleOverlay(active: Boolean, reading: String?, onTap: () -> Unit) {
     val color = if (active) Color(0xFFFFD54F) else Color.White.copy(alpha = 0.5f)
-    Canvas(Modifier.fillMaxSize()) {
-        val w = size.width * RETICLE_W
-        val h = size.height * RETICLE_H
-        val left = (size.width - w) / 2
-        val top = size.height * RETICLE_Y - h / 2
-        drawRoundRect(color, Offset(left, top), Size(w, h), CornerRadius(12f, 12f), style = Stroke(width = 3.dp.toPx()))
-        drawLine(color, Offset(size.width / 2, top + h * 0.3f), Offset(size.width / 2, top + h * 0.7f), strokeWidth = 2.dp.toPx())
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val w = maxWidth * RETICLE_W
+        val h = maxHeight * RETICLE_H
+        val left = (maxWidth - w) / 2
+        val top = maxHeight * RETICLE_Y - h / 2
+        Canvas(Modifier.fillMaxSize()) {
+            val rw = size.width * RETICLE_W
+            val rh = size.height * RETICLE_H
+            val rl = (size.width - rw) / 2
+            val rt = size.height * RETICLE_Y - rh / 2
+            drawRoundRect(color, Offset(rl, rt), Size(rw, rh), CornerRadius(12f, 12f), style = Stroke(width = 3.dp.toPx()))
+            drawLine(color, Offset(size.width / 2, rt + rh * 0.3f), Offset(size.width / 2, rt + rh * 0.7f), strokeWidth = 2.dp.toPx())
+        }
+        // 노란 칸(위아래로 조금 넉넉하게)을 누르면 다시 읽는다. 칸 밖은 두 손가락 확대에 쓰인다.
+        Box(
+            Modifier.offset(x = left, y = top - 12.dp).size(w, h + 24.dp)
+                .clickable(onClickLabel = "다시 읽기", onClick = onTap),
+        )
+        if (active) {
+            Text(
+                reading?.let { "읽는 중: $it" } ?: "글자를 찾는 중…",
+                modifier = Modifier.offset(y = top + h + 6.dp).align(Alignment.TopCenter)
+                    .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
+                color = Color.White,
+                style = MaterialTheme.typography.labelMedium,
+            )
+        }
     }
 }
 
+@kotlin.OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LiveCard(vm: AppViewModel, result: LookupResult, onOpenWord: (String) -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable {
+private fun LiveCard(vm: AppViewModel, result: LookupResult, onOpenWord: (String) -> Unit, dimmed: Boolean) {
+    Card(Modifier.fillMaxWidth().alpha(if (dimmed) 0.55f else 1f).clickable {
         when (result) {
             is LookupResult.English -> onOpenWord(result.entry.word)
             is LookupResult.Korean -> onOpenWord(result.entry.word)
@@ -451,13 +496,34 @@ private fun LiveCard(vm: AppViewModel, result: LookupResult, onOpenWord: (String
                         Text(k.word, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                         WordbookStar(vm, k.word, k.senses.firstOrNull()?.en, "ko")
                     }
+                    if (k.query != k.word) {
+                        Text("‘${k.query}’의 기본형", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     k.senses.take(3).forEach { s ->
                         Text(s.en, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
+                    if (k.alternatives.isNotEmpty()) {
+                        Text("이 단어일 수도 있어요", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            k.alternatives.take(3).forEach { (w, _) ->
+                                SuggestionChip(onClick = { onOpenWord(w) }, label = { Text(w) })
+                            }
+                        }
+                    }
                 }
-                else -> Unit
+                is LookupResult.NotFound -> {
+                    Text("‘${result.query}’", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("사전에서 찾지 못했어요. 단어 전체가 칸 안에 들어오게 맞춰 보세요.", style = MaterialTheme.typography.bodyMedium)
+                    if (result.didYouMean.isNotEmpty()) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            result.didYouMean.take(3).forEach { w -> SuggestionChip(onClick = { onOpenWord(w) }, label = { Text(w) }) }
+                        }
+                    }
+                }
             }
-            Text("눌러서 자세히 보기", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+            if (result !is LookupResult.NotFound) {
+                Text("눌러서 자세히 보기", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+            }
         }
     }
 }

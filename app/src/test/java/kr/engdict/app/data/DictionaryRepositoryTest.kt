@@ -58,6 +58,32 @@ class DictionaryRepositoryTest {
         assertEquals("친구", ko("친구들과")?.word)
     }
 
+    @Test fun ambiguousKoreanOffersChoices() {
+        val juo = ko("주어의")!!
+        assertEquals("주어", juo.word)
+        assertTrue(juo.alternatives.toString(), juo.alternatives.any { it.first == "주다" })
+        val na = ko("나는")!!
+        assertEquals("나", na.word)
+        assertTrue(na.alternatives.toString(), na.alternatives.any { it.first == "날다" })
+        assertEquals("먹다", ko("먹으면서")?.word)
+        assertEquals("쓰다", ko("쓴")?.word)
+        assertEquals("없다", ko("없었다")?.word)
+        assertTrue(ko("걸어서")!!.let { it.word == "걷다" || it.alternatives.any { a -> a.first == "걷다" } })
+        assertTrue(ko("사과를")!!.alternatives.none { it.first == "사" })
+    }
+
+    @Test fun printKoreanSamples() {
+        val words = listOf(
+            "주어의", "나는", "보고", "가는", "먹었다", "먹으면서", "읽었어요", "아름다운", "빨간", "공부하는", "달리고",
+            "학교에서", "친구들과", "하늘을", "사과를", "집에", "예뻐요", "갔다", "본", "쓴", "썼다", "만들었다", "좋아하는",
+            "들었다", "걸어서", "추운", "더워요", "왔어요", "했다", "배가", "말을", "눈이", "싶어요", "있는", "없었다",
+        )
+        for (w in words) {
+            val e = ko(w)
+            println("KOSAMPLE $w -> ${e?.word} | ${e?.senses?.firstOrNull()?.en?.take(40)} | alts=${e?.alternatives?.map { it.first }}")
+        }
+    }
+
     @Test fun misspellingSuggestsCorrection() {
         val r = repo.lookup("recieve")
         assertTrue(r is LookupResult.NotFound)

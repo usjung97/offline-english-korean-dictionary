@@ -106,38 +106,90 @@ class DictionaryRepository(private val context: Context) {
             if (c.moveToFirst()) c.getLong(0) else null
         }
 
-    private fun koHasGoodSenses(id: Long): Boolean =
-        db.rawQuery("SELECT 1 FROM ko_senses WHERE word_id = ? AND src <> 'kengdic' LIMIT 1", arrayOf(id.toString()))
-            .use { it.moveToFirst() }
+    /** "주다의 활용형"처럼 다른 단어를 가리키기만 하는 뜻풀이. */
+    private fun isFormGloss(en: String): Boolean = FORM_GLOSS.containsMatchIn(en)
 
+    private fun koSenses(id: Long): List<EnSense> = db.rawQuery(
+        "SELECT pos, en, src FROM ko_senses WHERE word_id = ? ORDER BY rank", arrayOf(id.toString()),
+    ).use { c -> buildList { while (c.moveToNext()) add(EnSense(c.getString(0), c.getString(1), c.getString(2))) } }
+
+    /** 뜻의 질: 2 = Wiktionary 고유 뜻, 1 = 다른 사전의 고유 뜻, 0 = 활용형 안내나 보충 사전뿐. */
+    private fun koQuality(senses: List<EnSense>): Int {
+        val own = senses.filterNot { isFormGloss(it.en) }
+        return when {
+            own.any { it.src == "wikt" } -> 2
+            own.any { it.src != "kengdic" } -> 1
+            else -> 0
+        }
+    }
+
+    private fun koForms(form: String): List<String> =
+        db.rawQuery("SELECT base FROM ko_forms WHERE form = ?", arrayOf(form)).use { c ->
+            buildList { while (c.moveToNext()) add(c.getString(0)) }
+        }
+
+    /**
+     * 한국어 어절을 찾는다. 조사·어미 때문에 여러 표제어가 될 수 있으므로(나는 → 나/날다, 주어의 → 주어/주다)
+     * 점수가 가장 높은 표제어를 보여 주고, 나머지는 [KoreanEntry.alternatives]로 골라 볼 수 있게 한다.
+     */
     fun lookupKorean(raw: String): KoreanEntry? {
         val cands = KoreanStemmer.candidates(raw)
         if (cands.isEmpty()) return null
         val query = cands.first()
-        // 1) 품질 좋은 뜻이 있는 원형 2) 활용형 표(먹었다 → 먹다) 3) 조사를 뗀 형태 4) 보충 사전만 있는 원형
-        val ordered = LinkedHashSet<String>()
-        for (cand in cands) {
-            db.rawQuery("SELECT base FROM ko_forms WHERE form = ?", arrayOf(cand)).use { c ->
-                while (c.moveToNext()) {
-                    val base = c.getString(0)
-                    if (koWordRow(base)?.let(::koHasGoodSenses) == true) ordered += base
-                }
+        val info = HashMap<String, Pair<Long, List<EnSense>>?>()
+        fun load(w: String) = info.getOrPut(w) { koWordRow(w)?.let { it to koSenses(it) } }
+        val score = LinkedHashMap<String, Int>()
+        fun put(w: String, s: Int) { if (s > (score[w] ?: Int.MIN_VALUE)) score[w] = s }
+        fun goodBases(w: String) = koForms(w).filter { b -> load(b)?.let { koQuality(it.second) >= 1 } == true }
+
+        cands.forEachIndexed { i, cand ->
+            val entry = load(cand)
+            val q = entry?.let { koQuality(it.second) } ?: -1
+            val bases = goodBases(cand)
+            if (i == 0) {
+                // 입력한 어절 그대로
+                if (entry != null) put(cand, when {
+                    q == 2 -> 100
+                    q == 1 && bases.isEmpty() -> 85
+                    q == 1 -> 50   // 먹었다처럼 활용형을 표제어로 둔 보충 항목
+                    else -> 30
+                })
+                bases.forEach { put(it, 90) }       // 먹었다 → 먹다
+            } else {
+                // 조사를 뗀 형태: 학교에서 → 학교, 주어의 → 주어
+                if (entry != null && q >= 1) {
+                    val solid = cand.length >= 2 || cand in KoreanStemmer.commonShortNouns
+                    put(cand, (if (solid) 95 else 40) - i)   // 사과를 → '사' 같은 한 글자 조각은 낮게
+                } else if (entry != null) put(cand, 25 - i)
+                bases.forEach { put(it, 70 - i) }
             }
-            val id = koWordRow(cand)
-            if (id != null && koHasGoodSenses(id)) ordered += cand
         }
-        ordered += cands
-        for (cand in ordered) {
-            val id = koWordRow(cand) ?: continue
-            val senses = db.rawQuery(
-                "SELECT pos, en, src FROM ko_senses WHERE word_id = ? ORDER BY rank", arrayOf(id.toString()),
-            ).use { c -> buildList { while (c.moveToNext()) add(EnSense(c.getString(0), c.getString(1), c.getString(2))) } }
-            val examples = db.rawQuery(
-                "SELECT ko, en FROM ko_examples WHERE word_id = ?", arrayOf(id.toString()),
-            ).use { c -> buildList { while (c.moveToNext()) add(Example(c.getString(0), c.getString(1))) } }
-            return KoreanEntry(cand, query, senses, examples)
+        // 활용형 표에 없는 어미: 먹으면서 → 먹다
+        KoreanStemmer.verbStems(query).forEach { v ->
+            if (load(v)?.let { koQuality(it.second) >= 1 } == true) put(v, 60)
         }
-        return null
+        if (score.isEmpty()) return null
+
+        val ranked = score.entries.sortedByDescending { it.value }.map { it.key }
+        val main = ranked.first()
+        val (id, allSenses) = load(main)!!
+        // 다른 표제어를 가리키기만 하는 뜻은 선택지로 대신 보여 준다.
+        val senses = allSenses.filterNot { isFormGloss(it.en) }.ifEmpty { allSenses }
+        val alternatives = ranked.drop(1).mapNotNull { w ->
+            if ((score[w] ?: 0) < 45) return@mapNotNull null
+            // 보충 사전이 어절(말을)을 따로 둔 경우: 조사를 뗀 표제어(말)와 같은 내용이므로 뺀다.
+            if (w == query && main != query && query.startsWith(main)) return@mapNotNull null
+            val (_, ss) = load(w) ?: return@mapNotNull null
+            // 활용형만 담은 항목(먹었다, 아름다운)은 기본형과 겹치므로 빼고, 고유한 뜻이 있는 표제어만 보여 준다.
+            if (koQuality(ss) == 0 && score.size > 1) return@mapNotNull null
+            if (koQuality(ss) == 1 && goodBases(w).isNotEmpty()) return@mapNotNull null
+            val first = ss.firstOrNull { !isFormGloss(it.en) } ?: return@mapNotNull null
+            w to first.en
+        }.take(5)
+        val examples = db.rawQuery(
+            "SELECT ko, en FROM ko_examples WHERE word_id = ?", arrayOf(id.toString()),
+        ).use { c -> buildList { while (c.moveToNext()) add(Example(c.getString(0), c.getString(1))) } }
+        return KoreanEntry(main, query, senses, examples, alternatives)
     }
 
     /** 검색창 자동완성(영어/한국어 자동 판별). 자주 쓰는 단어가 먼저 나온다. */
@@ -204,6 +256,10 @@ class DictionaryRepository(private val context: Context) {
         }
 
     companion object {
+        private val FORM_GLOSS = Regex(
+            "(form|adnominal|infinitive|conjugation|conjunctive|contraction|abbreviation|determiner|tense|participle|honorific|stem)( form)? of |-marked form of|: see -",
+            RegexOption.IGNORE_CASE,
+        )
         private const val DB_NAME = "dictionary.db"
         private const val KEY_VERSION = "db_version"
     }

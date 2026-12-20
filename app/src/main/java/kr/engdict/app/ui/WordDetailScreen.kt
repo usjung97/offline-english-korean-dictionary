@@ -3,6 +3,11 @@ package kr.engdict.app.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Card
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -184,10 +189,32 @@ private fun KoreanContent(vm: AppViewModel, entry: KoreanEntry, onOpenWord: (Str
             Text(entry.word, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             if (entry.query != entry.word) {
                 Text(
-                    "‘${entry.query}’의 기본형",
+                    "‘${entry.query}’에서 찾은 단어",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+        // 조사·어미 때문에 다른 단어일 수도 있으면 골라 볼 수 있게 한다(나는 → 나 / 날다).
+        if (entry.alternatives.isNotEmpty()) {
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("‘${entry.query}’은(는) 이 단어일 수도 있어요", style = MaterialTheme.typography.labelLarge)
+                        entry.alternatives.forEach { (w, meaning) ->
+                            Row(
+                                Modifier.fillMaxWidth().clickable { onOpenWord(w) }.padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(w, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text(
+                                    "  $meaning", style = MaterialTheme.typography.bodyMedium, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
         entry.senses.groupBy { it.pos }.forEach { (pos, senses) ->

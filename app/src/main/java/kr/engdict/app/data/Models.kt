@@ -29,6 +29,8 @@ data class KoreanEntry(
     val query: String,
     val senses: List<EnSense>,
     val examples: List<Example>,
+    /** 입력한 어절이 가리킬 수 있는 다른 표제어와 첫 뜻(예: 주어의 → 주어 외에 주다). 사용자가 골라 볼 수 있다. */
+    val alternatives: List<Pair<String, String>> = emptyList(),
 )
 
 /** 검색 결과: 영어 단어, 한국어 단어, 또는 못 찾음(철자 교정 후보 포함). */
