@@ -2,7 +2,7 @@
 """WordNet 3.0 원본 파일로 앱에 내장할 오프라인 사전 DB(SQLite)를 만든다.
 
 사용법:
-    python3 tools/build_dictionary_db.py <wordnet 디렉터리> app/src/main/assets/dictionary.db
+    python3 tools/build_dictionary_db.py <wordnet 디렉터리> datapack/files/dictionary.db
 
 WordNet 데이터: https://raw.githubusercontent.com/nltk/nltk_data/gh-pages/packages/corpora/wordnet.zip
 라이선스: WordNet 3.0 License (Princeton University) - 자유롭게 사용/배포 가능, 저작권 고지 필요.

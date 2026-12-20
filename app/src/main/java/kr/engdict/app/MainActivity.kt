@@ -38,7 +38,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kr.engdict.app.data.DataPack
 import kr.engdict.app.ui.AboutScreen
+import kr.engdict.app.ui.DataSetupScreen
 import kr.engdict.app.ui.CameraScreen
 import kr.engdict.app.ui.QuizScreen
 import kr.engdict.app.ui.SearchScreen
@@ -49,7 +51,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { AppTheme { App() } }
+        // 지난번에 받아 둔 새 사전 데이터가 있으면 사전을 열기 전에 바꿔 넣는다.
+        runCatching { DataPack.prepare(this) }
+        setContent { AppTheme { Root() } }
     }
 }
 
@@ -58,6 +62,18 @@ private enum class Tab(val label: String, val icon: ImageVector) {
     Search("검색", Icons.Filled.Search),
     Wordbook("단어장", Icons.Filled.Bookmarks),
     Quiz("퀴즈", Icons.Filled.Quiz),
+}
+
+/** 사전 데이터가 없으면 먼저 받는 화면을 보여 준다(앱과 사전 데이터는 따로 배포된다). */
+@Composable
+private fun Root() {
+    val context = LocalContext.current
+    var ready by remember { mutableStateOf(DataPack.installed(context) != null) }
+    if (!ready) {
+        DataSetupScreen(update = false, onReady = { ready = true })
+    } else {
+        App()
+    }
 }
 
 @Composable
@@ -69,9 +85,11 @@ private fun App(vm: AppViewModel = viewModel()) {
     val openWord: (String) -> Unit = { wordStack.add(it) }
 
     var showAbout by rememberSaveable { mutableStateOf(false) }
+    var showData by rememberSaveable { mutableStateOf(false) }
 
     BackHandler(enabled = wordStack.isNotEmpty()) { wordStack.removeAt(wordStack.lastIndex) }
-    BackHandler(enabled = showAbout && wordStack.isEmpty()) { showAbout = false }
+    BackHandler(enabled = showAbout && wordStack.isEmpty() && !showData) { showAbout = false }
+    BackHandler(enabled = showData && wordStack.isEmpty()) { showData = false }
     // 검색·단어장·퀴즈에서 뒤로가기 → 카메라로
     BackHandler(enabled = !showAbout && wordStack.isEmpty() && tab != Tab.Camera) { tab = Tab.Camera }
     // 카메라에서 뒤로가기 → 한 번 더 누르면 종료
@@ -87,8 +105,12 @@ private fun App(vm: AppViewModel = viewModel()) {
         }
     }
 
+    if (showData && wordStack.isEmpty()) {
+        DataSetupScreen(update = true, onReady = {}, onBack = { showData = false })
+        return
+    }
     if (showAbout && wordStack.isEmpty()) {
-        AboutScreen(onBack = { showAbout = false })
+        AboutScreen(onBack = { showAbout = false }, onDataPack = { showData = true })
         return
     }
 

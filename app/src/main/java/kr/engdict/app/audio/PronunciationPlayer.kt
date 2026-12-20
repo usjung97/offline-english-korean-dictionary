@@ -10,10 +10,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kr.engdict.app.data.AudioRef
+import kr.engdict.app.data.DataPack
+import java.io.FileInputStream
 
 /**
  * 영어 발음 재생. 인터넷이 필요 없다.
- * 1) 앱에 미리 만들어 넣은 발음(assets/audio.bin, Kokoro 미국 남자 음성)
+ * 1) 미리 만들어 둔 발음(사전 데이터 묶음의 audio.bin, Kokoro 미국 남자 음성)
  * 2) 없으면 기기에서 Norman 음성(미국 남자, 퍼블릭 도메인)으로 바로 합성
  *
  * @param phonemeLookup 단어(소문자)의 발음기호를 사전 DB에서 찾는다.
@@ -34,11 +36,11 @@ class PronunciationPlayer(private val context: Context, phonemeLookup: (String) 
 
     private suspend fun playBundled(ref: AudioRef): Boolean = withContext(Dispatchers.Main) {
         runCatching {
-            // audio.bin은 압축하지 않고 APK에 넣어(build.gradle의 noCompress) 파일 구간을 바로 재생한다.
-            context.assets.openFd(AUDIO_PACK).use { afd ->
+            // audio.bin은 단어별 Opus 파일을 이어 붙인 것으로, 파일 구간을 바로 재생한다.
+            FileInputStream(DataPack.file(context, DataPack.AUDIO)).use { input ->
                 val mp = MediaPlayer()
                 mp.setAudioAttributes(attributes())
-                mp.setDataSource(afd.fileDescriptor, afd.startOffset + ref.offset, ref.length)
+                mp.setDataSource(input.fd, ref.offset, ref.length)
                 mp.setOnCompletionListener { it.release(); if (player === it) player = null }
                 mp.prepare()
                 mp.start()
@@ -85,8 +87,8 @@ class PronunciationPlayer(private val context: Context, phonemeLookup: (String) 
     }
 
     private fun createTts(): PiperVoice {
-        val model = context.assets.open("tts/$VOICE_MODEL").use { it.readBytes() }
-        val config = context.assets.open("tts/$VOICE_CONFIG").bufferedReader().use { it.readText() }
+        val model = DataPack.file(context, DataPack.VOICE_MODEL).readBytes()
+        val config = DataPack.file(context, DataPack.VOICE_CONFIG).readText()
         return PiperVoice(model, config)
     }
 
@@ -108,9 +110,5 @@ class PronunciationPlayer(private val context: Context, phonemeLookup: (String) 
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
         .build()
 
-    companion object {
-        const val AUDIO_PACK = "audio.bin"
-        const val VOICE_MODEL = "en_US-norman-medium.onnx"
-        const val VOICE_CONFIG = "en_US-norman-medium.onnx.json"
-    }
+
 }

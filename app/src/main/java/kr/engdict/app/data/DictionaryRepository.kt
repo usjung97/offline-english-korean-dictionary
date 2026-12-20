@@ -2,38 +2,20 @@ package kr.engdict.app.data
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
-import kr.engdict.app.BuildConfig
 import java.io.File
 import kotlin.random.Random
 
 /**
- * 앱에 내장된 영한·한영 사전(assets/dictionary.db, tools/build_dictionary.py로 생성)을 읽는다.
- * 첫 실행(또는 앱 업데이트) 때 asset을 내부 저장소로 복사한 뒤 읽기 전용으로 연다. 인터넷이 필요 없다.
+ * 영한·한영 사전 DB를 읽는다. DB는 앱과 따로 받는 사전 데이터 묶음([DataPack])에 들어 있고,
+ * 내부 저장소에 풀어 둔 파일을 읽기 전용으로 바로 연다. 인터넷이 필요 없다.
  */
 class DictionaryRepository(private val context: Context) {
 
-    private val db: SQLiteDatabase by lazy { open() }
-
-    private fun open(): SQLiteDatabase {
-        val file = context.getDatabasePath(DB_NAME)
-        val prefs = context.getSharedPreferences("dict", Context.MODE_PRIVATE)
-        if (!file.exists() || prefs.getInt(KEY_VERSION, -1) != BuildConfig.VERSION_CODE) {
-            context.deleteDatabase("dictionary.db.old")
-            copyAsset(file)
-            prefs.edit().putInt(KEY_VERSION, BuildConfig.VERSION_CODE).apply()
-        }
-        return SQLiteDatabase.openDatabase(
-            file.path, null, SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+    private val db: SQLiteDatabase by lazy {
+        SQLiteDatabase.openDatabase(
+            DataPack.file(context, DataPack.DB).path, null,
+            SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
         )
-    }
-
-    private fun copyAsset(target: File) {
-        target.parentFile?.mkdirs()
-        val tmp = File(target.path + ".tmp")
-        context.assets.open(DB_NAME).use { input -> tmp.outputStream().use { input.copyTo(it, 1 shl 16) } }
-        target.delete()
-        File(target.path + "-journal").delete()
-        tmp.renameTo(target)
     }
 
     fun warmUp() { db }
@@ -420,7 +402,5 @@ class DictionaryRepository(private val context: Context) {
             "(form|adnominal|infinitive|conjugation|conjunctive|contraction|abbreviation|determiner|tense|participle|honorific|stem)( form)? of |-marked form of|: see -",
             RegexOption.IGNORE_CASE,
         )
-        private const val DB_NAME = "dictionary.db"
-        private const val KEY_VERSION = "db_version"
     }
 }

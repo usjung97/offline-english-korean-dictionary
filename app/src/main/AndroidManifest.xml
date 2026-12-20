@@ -6,9 +6,10 @@
 
     <uses-permission android:name="android.permission.CAMERA" />
 
-    <!-- 완전 오프라인 앱: 라이브러리(ML Kit의 사용 통계 전송 등)가 넣는 인터넷 권한을 뺀다. -->
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
+    <!-- 인터넷은 손글씨 인식 모델(Digital Ink)과 사전 데이터를 처음 한 번 받을 때만 쓴다.
+         사전 찾기·카메라 인식·발음은 인터넷 없이 동작한다. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application
         android:allowBackup="true"

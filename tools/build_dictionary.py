@@ -14,7 +14,7 @@
     <wordnet dir>                                                   WordNet 3.0 원본 (활용형 예외표, 뜻 순서)
 
 사용법:
-    python3 tools/build_dictionary.py <wordnet dir> app/src/main/assets/dictionary.db
+    python3 tools/build_dictionary.py <wordnet dir> datapack/files/dictionary.db
 """
 import bz2
 import collections

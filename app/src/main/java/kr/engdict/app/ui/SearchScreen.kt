@@ -57,6 +57,15 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.platform.testTag
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kr.engdict.app.AppViewModel
@@ -69,13 +78,21 @@ enum class InputMethod(val label: String) {
 
 private const val SEARCH_PREFS = "search"
 private const val KEY_INPUT = "input_method"
+private const val KEY_ENGINE = "handwriting_engine"
 
 /** 손글씨를 멈춘 뒤 자동으로 인식하기까지 기다리는 시간. 한글은 획이 많아 넉넉히 둔다. */
 private const val CHAR_IDLE_MS = 1100L
 private const val WORD_IDLE_MS = 1400L
 
 @Composable
-fun SearchScreen(vm: AppViewModel, onOpenWord: (String) -> Unit, onAbout: () -> Unit, modifier: Modifier = Modifier) {
+fun SearchScreen(
+    vm: AppViewModel,
+    onOpenWord: (String) -> Unit,
+    onAbout: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** 테스트에서 가짜 인식기를 넣을 때만 쓴다. */
+    engineOverride: HandwritingEngine? = null,
+) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(SEARCH_PREFS, Context.MODE_PRIVATE) }
     var method by rememberSaveable {
@@ -87,44 +104,108 @@ fun SearchScreen(vm: AppViewModel, onOpenWord: (String) -> Unit, onAbout: () -> 
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
 
-    val recognizer = remember { runCatching { HandwritingRecognizer() }.getOrNull() }
-    DisposableEffect(Unit) { onDispose { recognizer?.close() } }
+    // 손글씨 인식기: 사용자가 여러 인식기를 비교해 보고 고를 수 있다.
+    var engineKind by rememberSaveable {
+        mutableStateOf(runCatching { HandwritingEngineKind.valueOf(prefs.getString(KEY_ENGINE, null)!!) }.getOrDefault(HandwritingEngineKind.Ocr))
+    }
+    val modelReady = remember { mutableStateMapOf<String, Boolean>() }
+    var downloading by remember { mutableStateOf(false) }
+    var downloadError by remember { mutableStateOf<String?>(null) }
+    val missingModels = engineKind.needs.filter { modelReady[it] != true }
+    val handwriting = method == InputMethod.OneChar || method == InputMethod.Word
+    LaunchedEffect(engineKind, handwriting) {
+        if (!handwriting || engineOverride != null) return@LaunchedEffect
+        for (tag in engineKind.needs) {
+            if (modelReady[tag] != true) modelReady[tag] = runCatching { DigitalInkModels.isDownloaded(tag) }.getOrDefault(false)
+        }
+    }
+    val engine: HandwritingEngine? = remember(engineKind, missingModels.isEmpty(), handwriting) {
+        when {
+            engineOverride != null -> engineOverride
+            !handwriting || missingModels.isNotEmpty() -> null
+            engineKind == HandwritingEngineKind.Ocr -> runCatching { OcrHandwritingEngine() }.getOrNull()
+            else -> runCatching { DigitalInkEngine(engineKind.needs) }.getOrNull()
+        }
+    }
+    DisposableEffect(engine) { onDispose { if (engine !== engineOverride) engine?.close() } }
+    fun downloadModels() {
+        val tags = missingModels
+        downloading = true
+        downloadError = null
+        scope.launch {
+            for (tag in tags) {
+                val ok = runCatching { DigitalInkModels.download(tag) }
+                if (ok.isFailure) {
+                    downloadError = "받지 못했어요. 인터넷 연결을 확인해 주세요. (${ok.exceptionOrNull()?.message ?: "오류"})"
+                    break
+                }
+                modelReady[tag] = true
+            }
+            downloading = false
+        }
+    }
+
+    // 손글씨로 넣은 마지막 글자(또는 단어)와 그 후보들. 후보를 누르면 마지막 글자를 바꾼다.
+    var candidates by remember { mutableStateOf<List<String>>(emptyList()) }
+    var lastCommit by remember { mutableStateOf("") }
+    var hwMessage by remember { mutableStateOf<String?>(null) }
 
     // 한 글자씩: 두 칸을 번갈아 쓴다. 옆 칸에 쓰기 시작하면 앞 칸을 바로 인식해 붙인다.
     val boxes = remember { listOf(Ink(), Ink()) }
     var activeBox by remember { mutableIntStateOf(0) }
     val wordInk = remember { Ink() }
 
-    fun commitBox(i: Int) {
+    fun commitBox(i: Int): Job? {
         val ink = boxes[i]
-        if (ink.isEmpty || recognizer == null) return
+        if (ink.isEmpty) return null
+        val eng = engine
+        if (eng == null) { hwMessage = "먼저 위에서 인식기를 준비해 주세요."; ink.clear(); return null }
         val strokes = ink.strokes.toList()
+        val area = ink.areaWidth to ink.areaHeight
+        val before = text
         ink.clear()
         recognizing = true
-        scope.launch {
-            val ch = runCatching { recognizer.recognize(strokes, singleChar = true) }.getOrDefault("")
-            if (ch.isNotEmpty()) text += ch
+        return scope.launch {
+            val found = runCatching { eng.recognize(strokes, area, singleChar = true, preContext = before) }.getOrDefault(emptyList())
+            if (found.isNotEmpty()) {
+                text += found[0]
+                lastCommit = found[0]
+                candidates = found
+                hwMessage = null
+            } else {
+                hwMessage = "${i + 1}번 칸의 글자를 읽지 못했어요. 다시 써 주세요."
+            }
             recognizing = false
         }
     }
 
-    fun commitWord() {
-        if (wordInk.isEmpty || recognizer == null) return
+    fun commitWord(): Job? {
+        if (wordInk.isEmpty) return null
+        val eng = engine
+        if (eng == null) { hwMessage = "먼저 위에서 인식기를 준비해 주세요."; return null }
         val strokes = wordInk.strokes.toList()
+        val area = wordInk.areaWidth to wordInk.areaHeight
         recognizing = true
-        scope.launch {
-            val w = runCatching { recognizer.recognize(strokes, singleChar = false) }.getOrDefault("")
-            if (w.isNotEmpty()) { text = w; wordInk.clear() }
+        return scope.launch {
+            val found = runCatching { eng.recognize(strokes, area, singleChar = false, preContext = "") }.getOrDefault(emptyList())
+            if (found.isNotEmpty()) {
+                text = found[0]
+                lastCommit = found[0]
+                candidates = found
+                hwMessage = null
+                wordInk.clear()
+            } else {
+                hwMessage = "읽지 못했어요. 글씨를 조금 더 크게 써 보거나 '다시 쓰기'를 눌러 주세요."
+            }
             recognizing = false
         }
     }
 
-    // 손을 멈추면 자동으로 인식한다.
+    // 손을 멈추면 자동으로 인식한다. 쓰는 도중(손가락이 닿아 있는 동안)에는 기다린다.
     LaunchedEffect(boxes[0].version, boxes[1].version, method) {
         if (method != InputMethod.OneChar) return@LaunchedEffect
         delay(CHAR_IDLE_MS)
-        if (boxes[activeBox].current.isEmpty()) commitBox(activeBox) // 쓰는 도중이면 기다린다
-
+        for (i in boxes.indices) if (boxes[i].current.isEmpty()) commitBox(i)
     }
     LaunchedEffect(wordInk.version, method) {
         if (method != InputMethod.Word || wordInk.isEmpty) return@LaunchedEffect
@@ -168,7 +249,7 @@ fun SearchScreen(vm: AppViewModel, onOpenWord: (String) -> Unit, onAbout: () -> 
         OutlinedTextField(
             value = text,
             onValueChange = { text = it },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().testTag("query"),
             singleLine = true,
             // 손글씨·말하기 모드에서는 화면 키보드가 손글씨 칸을 가리지 않도록 직접 입력을 막는다.
             readOnly = method != InputMethod.Keyboard,
@@ -197,24 +278,66 @@ fun SearchScreen(vm: AppViewModel, onOpenWord: (String) -> Unit, onAbout: () -> 
                 )
                 TextButton(onClick = onAbout, modifier = Modifier.padding(top = 8.dp)) { Text("앱 정보 · 사전 출처") }
             }
-            InputMethod.OneChar -> OneCharPad(
-                boxes = boxes,
-                activeBox = activeBox,
-                recognizing = recognizing,
-                onStart = { i ->
-                    if (i != activeBox) { commitBox(activeBox); activeBox = i }
-                },
-                onBackspace = { if (text.isNotEmpty()) text = text.dropLast(1) },
-                onSpace = { if (text.isNotEmpty() && !text.endsWith(" ")) text += " " },
-                onSearch = { commitBox(activeBox); if (text.isNotBlank()) onOpenWord(text) },
-            )
-            InputMethod.Word -> WordPad(
-                ink = wordInk,
-                recognizing = recognizing,
-                onClear = { wordInk.clear() },
-                onRecognize = { commitWord() },
-                onSearch = { if (text.isNotBlank()) onOpenWord(text) },
-            )
+            InputMethod.OneChar, InputMethod.Word -> {
+                EngineRow(engineKind, Modifier.padding(top = 8.dp)) {
+                    engineKind = it
+                    prefs.edit().putString(KEY_ENGINE, it.name).apply()
+                    downloadError = null
+                    hwMessage = null
+                }
+                if (engineOverride == null && missingModels.isNotEmpty()) {
+                    ModelDownloadCard(
+                        checking = missingModels.any { it !in modelReady },
+                        downloading = downloading,
+                        error = downloadError,
+                        onDownload = ::downloadModels,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+                if (method == InputMethod.OneChar) {
+                    OneCharPad(
+                        boxes = boxes,
+                        activeBox = activeBox,
+                        recognizing = recognizing,
+                        message = hwMessage,
+                        onStart = { i ->
+                            hwMessage = null
+                            if (i != activeBox) { commitBox(activeBox); activeBox = i }
+                        },
+                        onBackspace = {
+                            if (text.isNotEmpty()) text = text.dropLast(1)
+                            candidates = emptyList(); lastCommit = ""
+                        },
+                        onSpace = { if (text.isNotEmpty() && !text.endsWith(" ")) text += " "; candidates = emptyList() },
+                        onSearch = {
+                            scope.launch {
+                                boxes.indices.mapNotNull { commitBox(it) }.forEach { it.join() }
+                                if (text.isNotBlank()) onOpenWord(text)
+                            }
+                        },
+                    )
+                } else {
+                    WordPad(
+                        ink = wordInk,
+                        recognizing = recognizing,
+                        message = hwMessage,
+                        onClear = { wordInk.clear(); hwMessage = null },
+                        onRecognize = { commitWord() },
+                        onSearch = {
+                            scope.launch {
+                                commitWord()?.join()
+                                if (text.isNotBlank()) onOpenWord(text)
+                            }
+                        },
+                    )
+                }
+                if (candidates.size > 1) {
+                    CandidateRow(candidates, lastCommit, Modifier.padding(top = 6.dp)) { c ->
+                        text = CandidateText.replaceLast(text, lastCommit, c)
+                        lastCommit = c
+                    }
+                }
+            }
             InputMethod.Voice -> VoicePanel(onListen = ::listen)
         }
 
@@ -293,6 +416,7 @@ internal fun OneCharPad(
     boxes: List<Ink>,
     activeBox: Int,
     recognizing: Boolean,
+    message: String?,
     onStart: (Int) -> Unit,
     onBackspace: () -> Unit,
     onSpace: () -> Unit,
@@ -305,16 +429,20 @@ internal fun OneCharPad(
                     ink = ink,
                     guide = "${i + 1}",
                     active = i == activeBox,
-                    modifier = Modifier.weight(1f).aspectRatio(1f),
+                    modifier = Modifier.weight(1f).aspectRatio(1f).testTag("hwbox$i"),
                     onStrokeStart = { onStart(i) },
                 )
             }
         }
         Text(
-            if (recognizing) "읽는 중…" else "칸에 한 글자씩 쓰세요. 손을 멈추거나 옆 칸에 쓰기 시작하면 글자가 입력돼요.",
+            when {
+                recognizing -> "읽는 중…"
+                message != null -> message
+                else -> "칸에 한 글자씩 쓰세요. 손을 멈추거나 옆 칸에 쓰기 시작하면 글자가 입력돼요."
+            },
             Modifier.fillMaxWidth().padding(top = 6.dp),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (message != null && !recognizing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -332,6 +460,7 @@ internal fun OneCharPad(
 internal fun WordPad(
     ink: Ink,
     recognizing: Boolean,
+    message: String?,
     onClear: () -> Unit,
     onRecognize: () -> Unit,
     onSearch: () -> Unit,
@@ -341,13 +470,17 @@ internal fun WordPad(
             ink = ink,
             guide = "여기에 단어를 통째로 쓰세요",
             active = true,
-            modifier = Modifier.fillMaxWidth().height(180.dp),
+            modifier = Modifier.fillMaxWidth().height(180.dp).testTag("hwword"),
         )
         Text(
-            if (recognizing) "읽는 중…" else "손을 멈추면 자동으로 읽어요. 글씨를 크게, 한 줄로 쓰면 잘 읽혀요.",
+            when {
+                recognizing -> "읽는 중…"
+                message != null -> message
+                else -> "손을 멈추면 자동으로 읽어요. 글씨를 크게, 한 줄로 쓰면 잘 읽혀요."
+            },
             Modifier.fillMaxWidth().padding(top = 6.dp),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (message != null && !recognizing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -375,5 +508,65 @@ internal fun VoicePanel(onListen: (String) -> Unit) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/** 손글씨 인식기 고르기. 사용해 보고 잘 읽는 것을 고르면 다음에도 그 인식기로 열린다. */
+@Composable
+internal fun EngineRow(selected: HandwritingEngineKind, modifier: Modifier = Modifier, onSelect: (HandwritingEngineKind) -> Unit) {
+    Row(
+        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        Text("인식기", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        HandwritingEngineKind.entries.forEach { k ->
+            FilterChip(selected = k == selected, onClick = { onSelect(k) }, label = { Text(k.label, maxLines = 1) })
+        }
+    }
+}
+
+@Composable
+internal fun ModelDownloadCard(
+    checking: Boolean,
+    downloading: Boolean,
+    error: String?,
+    onDownload: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                if (checking) "인식 모델을 확인하는 중…"
+                else "이 인식기는 손글씨 모델을 처음 한 번 받아야 해요(언어마다 약 20MB). 받은 뒤에는 인터넷 없이 쓸 수 있어요.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            if (error != null) Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            if (!checking) {
+                Button(onClick = onDownload, enabled = !downloading, modifier = Modifier.fillMaxWidth()) {
+                    if (downloading) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Text("  받는 중…")
+                    } else {
+                        Text("모델 받기 (Wi-Fi 권장)")
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 인식 후보. 첫 후보가 틀렸을 때 눌러서 바꾼다. */
+@Composable
+internal fun CandidateRow(candidates: List<String>, current: String, modifier: Modifier = Modifier, onPick: (String) -> Unit) {
+    Row(
+        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        Text("다른 후보", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        candidates.forEach { c ->
+            FilterChip(selected = c == current, onClick = { onPick(c) }, label = { Text(c, maxLines = 1) })
+        }
     }
 }

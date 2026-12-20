@@ -8,7 +8,7 @@
     pip install ctranslate2 transformers sentencepiece torch
     ct2-transformers-converter --model facebook/m2m100_1.2B --output_dir ct2-m2m100_1.2B --quantization int8
 사용법:
-    python3 tools/translate_definitions.py app/src/main/assets/dictionary.db ct2-m2m100_1.2B data/wordnet-definitions-ko.tsv
+    python3 tools/translate_definitions.py datapack/files/dictionary.db ct2-m2m100_1.2B data/wordnet-definitions-ko.tsv
 출력(TSV): 영어 뜻풀이 \t 한국어 번역
 """
 import os

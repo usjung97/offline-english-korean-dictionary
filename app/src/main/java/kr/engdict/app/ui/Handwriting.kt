@@ -16,6 +16,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -27,34 +29,39 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.unit.dp
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
-import kotlinx.coroutines.tasks.await
 import kotlin.math.max
+
+/** 손가락으로 쓴 획 하나. [times]는 각 점을 찍은 시각(ms)으로, Digital Ink 인식기가 쓴다. */
+class InkStroke(val points: List<Offset>, val times: List<Long>)
 
 /** 손가락으로 쓴 획들. */
 class Ink {
-    val strokes = mutableStateListOf<List<Offset>>()
+    val strokes = mutableStateListOf<InkStroke>()
     var current by mutableStateOf<List<Offset>>(emptyList())
         private set
+    private var currentTimes: List<Long> = emptyList()
     /** 획이 끝날 때마다 1씩 늘어난다(자동 인식 타이머용). */
     var version by mutableStateOf(0)
         private set
+    /** 손글씨 칸의 크기(px). Digital Ink에 쓰는 칸 크기를 알려 주는 데 쓴다. */
+    var areaWidth = 0f
+    var areaHeight = 0f
 
     val isEmpty get() = strokes.isEmpty() && current.isEmpty()
 
-    internal fun start(p: Offset) { current = listOf(p) }
-    internal fun move(p: Offset) { current = current + p }
-    internal fun end() {
-        if (current.isNotEmpty()) strokes += current
+    fun start(p: Offset, t: Long) { current = listOf(p); currentTimes = listOf(t) }
+    fun move(p: Offset, t: Long) { current = current + p; currentTimes = currentTimes + t }
+    fun end() {
+        if (current.isNotEmpty()) strokes += InkStroke(current, currentTimes)
         current = emptyList()
+        currentTimes = emptyList()
         version++
     }
 
     fun clear() {
         strokes.clear()
         current = emptyList()
+        currentTimes = emptyList()
     }
 }
 
@@ -72,22 +79,25 @@ fun HandwritingBox(
 ) {
     val outline = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
     val pen = MaterialTheme.colorScheme.onSurface
+    // pointerInput은 칸이 처음 그려질 때 한 번만 시작되므로, 최신 콜백을 따로 붙들어 둔다.
+    val strokeStart by rememberUpdatedState(onStrokeStart)
     Box(
         modifier
             .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(12.dp))
             .border(if (active) 2.dp else 1.dp, outline, RoundedCornerShape(12.dp))
+            .onSizeChanged { ink.areaWidth = it.width.toFloat(); ink.areaHeight = it.height.toFloat() }
             .pointerInput(ink) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
-                    onStrokeStart()
-                    ink.start(down.position)
+                    strokeStart()
+                    ink.start(down.position, down.uptimeMillis)
                     down.consume()
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         if (!change.pressed) break
                         if (change.positionChange() != Offset.Zero) {
-                            ink.move(change.position)
+                            ink.move(change.position, change.uptimeMillis)
                             change.consume()
                         }
                     }
@@ -101,7 +111,7 @@ fun HandwritingBox(
         }
         Canvas(Modifier.matchParentSize()) {
             val width = max(6f, size.minDimension / 28f)
-            val all = ink.strokes + listOf(ink.current)
+            val all = ink.strokes.map { it.points } + listOf(ink.current)
             for (s in all) {
                 if (s.isEmpty()) continue
                 if (s.size == 1) {
@@ -185,17 +195,4 @@ object HandwritingText {
         // 한 글자씩 쓸 때 'I'와 'l', 'O'와 'o'처럼 대소문자 구분이 어려워 소문자로 통일한다.
         return if (singleChar) latin.first { it != ' ' }.lowercaseChar().toString() else latin.lowercase()
     }
-}
-
-/** 앱에 들어 있는 ML Kit 글자 인식기(한글+영어)로 손글씨 그림을 읽는다. 인터넷이 필요 없다. */
-class HandwritingRecognizer : AutoCloseable {
-    private val recognizer = TextRecognition.getClient(KoreanTextRecognizerOptions.Builder().build())
-
-    suspend fun recognize(strokes: List<List<Offset>>, singleChar: Boolean): String {
-        val bmp = HandwritingImage.render(strokes) ?: return ""
-        val result = recognizer.process(InputImage.fromBitmap(bmp, 0)).await()
-        return HandwritingText.clean(result.text, singleChar)
-    }
-
-    override fun close() = recognizer.close()
 }

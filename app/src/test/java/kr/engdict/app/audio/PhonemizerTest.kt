@@ -41,7 +41,7 @@ class PhonemizerTest {
     }
 
     @Test fun everySymbolIsKnownToTheVoice() {
-        val cfg = JSONObject(File("src/main/assets/tts/en_US-norman-medium.onnx.json").readText())
+        val cfg = JSONObject(File("../datapack/files/tts/en_US-norman-medium.onnx.json").readText())
         val map = PiperVoice.phonemeIdMap(cfg)
         val samples = SAMPLES.map { ph.phonemize(it) }
         for (s in samples) {

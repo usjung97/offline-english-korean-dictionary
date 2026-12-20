@@ -12,8 +12,8 @@ android {
         applicationId = "kr.engdict.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 8
-        versionName = "2.6"
+        versionCode = 9
+        versionName = "3.0"
     }
 
     buildTypes {
@@ -40,6 +40,8 @@ android {
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        // 단위 테스트는 사전 데이터 묶음을 내부 저장소에 풀지 않고 저장소의 datapack/files를 바로 읽는다.
+        unitTests.all { it.systemProperty("engdict.datadir", rootProject.file("datapack/files").absolutePath) }
     }
     buildFeatures {
         compose = true
@@ -66,6 +68,7 @@ dependencies {
 
     // OCR: 한글+영어를 읽는 한국어 모델, APK에 포함된(bundled) 버전 → 설치 직후부터 인터넷 없이 동작
     implementation("com.google.mlkit:text-recognition-korean:16.0.1")
+    implementation("com.google.mlkit:digital-ink-recognition:19.0.0")
 
     // 기기 내 음성 합성: Piper 형식의 Norman 음성 모델을 ONNX Runtime(MIT)으로 직접 실행
     // (espeak-ng(GPL-3.0)가 들어 있는 sherpa-onnx는 쓰지 않는다)

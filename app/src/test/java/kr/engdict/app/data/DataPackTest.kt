@@ -1,0 +1,117 @@
+package kr.engdict.app.data
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.security.MessageDigest
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+/** 사전 데이터 묶음 설치: 정상 설치, 손상된 파일, 형식 번호, 업데이트(다음 실행 때 교체), 릴리스 고르기. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class DataPackTest {
+    private lateinit var context: Context
+    private var savedDir: String? = null
+
+    @Before fun setUp() {
+        // 테스트는 저장소의 datapack/files를 가리키도록 설정되어 있다. 여기서는 그 폴더를 건드리지 않게 끈다.
+        savedDir = System.getProperty("engdict.datadir")
+        System.clearProperty("engdict.datadir")
+        context = ApplicationProvider.getApplicationContext()
+        context.filesDir.listFiles()?.forEach { it.deleteRecursively() }
+    }
+
+    @After fun tearDown() {
+        savedDir?.let { System.setProperty("engdict.datadir", it) }
+    }
+
+    private fun sha(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
+
+    private fun pack(version: String, schema: Int = DataPack.SCHEMA, corrupt: Boolean = false): ByteArray {
+        val files = mapOf(
+            "dictionary.db" to "db-$version".toByteArray(),
+            "audio.bin" to ByteArray(1000) { it.toByte() },
+            "tts/en_US-norman-medium.onnx" to "model".toByteArray(),
+            "tts/en_US-norman-medium.onnx.json" to "{}".toByteArray(),
+        )
+        val meta = JSONObject().put("format", "engdict-data").put("schema", schema).put("version", version)
+            .put("files", JSONObject().apply { files.forEach { (n, b) -> put(n, JSONObject().put("size", b.size).put("sha256", sha(b))) } })
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { z ->
+            z.putNextEntry(ZipEntry("pack.json")); z.write(meta.toString().toByteArray()); z.closeEntry()
+            files.forEach { (n, b) ->
+                z.putNextEntry(ZipEntry(n))
+                z.write(if (corrupt && n == "audio.bin") b.copyOf().also { it[5] = 99 } else b)
+                z.closeEntry()
+            }
+        }
+        return out.toByteArray()
+    }
+
+    private fun install(bytes: ByteArray) = DataPack.installZip(context, ByteArrayInputStream(bytes), bytes.size.toLong()) { _, _ -> }
+
+    @Test fun firstInstall() {
+        assertNull(DataPack.installed(context))
+        install(pack("2026.12.20"))
+        assertEquals("2026.12.20", DataPack.installed(context)?.version)
+        assertEquals("db-2026.12.20", DataPack.file(context, DataPack.DB).readText())
+        assertNull(DataPack.pendingUpdate(context))
+    }
+
+    @Test fun corruptedFileIsRejected() {
+        val e = runCatching { install(pack("1", corrupt = true)) }.exceptionOrNull()
+        assertTrue(e is IOException && e.message!!.contains("손상"))
+        assertNull(DataPack.installed(context))
+    }
+
+    @Test fun otherSchemaIsRejected() {
+        val e = runCatching { install(pack("1", schema = DataPack.SCHEMA + 1)) }.exceptionOrNull()
+        assertTrue(e?.message, e is IOException && e.message!!.contains("맞지 않는"))
+    }
+
+    @Test fun updateIsAppliedOnNextStart() {
+        install(pack("old"))
+        install(pack("new"))
+        // 사전을 쓰는 중이라 바로 바꾸지 않는다.
+        assertEquals("old", DataPack.installed(context)?.version)
+        assertEquals("new", DataPack.pendingUpdate(context)?.version)
+        DataPack.prepare(context)
+        assertEquals("new", DataPack.installed(context)?.version)
+        assertEquals("db-new", DataPack.file(context, DataPack.DB).readText())
+        assertNull(DataPack.pendingUpdate(context))
+    }
+
+    @Test fun missingFileMeansNotInstalled() {
+        install(pack("x"))
+        DataPack.file(context, DataPack.AUDIO).delete()
+        assertNull(DataPack.installed(context))
+    }
+
+    @Test fun picksNewestCompatibleRelease() {
+        fun asset(name: String) = JSONObject().put("name", name).put("size", 123).put("browser_download_url", "https://example.invalid/$name")
+        val releases = JSONArray()
+            .put(JSONObject().put("tag_name", "v3.1").put("assets", JSONArray().put(asset("engdict-v3.1.apk"))))
+            .put(JSONObject().put("tag_name", "data-2027.01.05").put("draft", true).put("assets", JSONArray().put(asset("engdict-data-s1-2027.01.05.zip"))))
+            .put(JSONObject().put("tag_name", "data-2027.01.01").put("assets", JSONArray().put(asset("engdict-data-s2-2027.01.01.zip"))))
+            .put(JSONObject().put("tag_name", "data-2026.12.20").put("assets", JSONArray().put(asset("engdict-data-s1-2026.12.20.zip"))))
+        val r = DataPack.pickRelease(releases)
+        assertNotNull(r)
+        assertEquals("2026.12.20", r!!.version)
+        assertEquals(123L, r.sizeBytes)
+    }
+}

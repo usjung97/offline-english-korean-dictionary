@@ -10,7 +10,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.SQLiteMode
 
-/** 앱에 들어가는 실제 사전 DB(assets/dictionary.db)로 검색 동작을 확인한다. */
+/** 앱에 들어가는 실제 사전 DB(datapack/files/dictionary.db)로 검색 동작을 확인한다. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 @SQLiteMode(SQLiteMode.Mode.LEGACY)

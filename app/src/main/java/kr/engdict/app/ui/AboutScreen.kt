@@ -46,6 +46,7 @@ private val SOURCES = listOf(
     "발음 음성 (기기 합성)" to "Piper 형식 목소리 en_US-norman-medium(Bryce Beattie, LibriVox 녹음으로 학습). 퍼블릭 도메인.",
     "ONNX Runtime" to "기기에서 음성 모델을 실행. Microsoft. MIT 라이선스.",
     "글자 인식 (카메라·손글씨)" to "Google ML Kit Text Recognition(한국어 모델). Google ML Kit 이용약관(developers.google.com/ml-kit/terms).",
+    "손글씨 인식 (Digital Ink)" to "Google ML Kit Digital Ink Recognition. 고를 때만 쓰고, 언어 모델은 처음 한 번 Google 서버에서 받습니다. Google ML Kit 이용약관.",
     "AndroidX · Jetpack Compose · CameraX · Kotlin" to "화면, 카메라, 코루틴 등 앱의 기본 라이브러리. Apache 2.0.",
 )
 
@@ -61,7 +62,7 @@ private val LICENSE_FILES = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AboutScreen(onBack: () -> Unit) {
+fun AboutScreen(onBack: () -> Unit, onDataPack: () -> Unit = {}) {
     val context = LocalContext.current
     var shown by remember { mutableStateOf<Pair<String, String>?>(null) }
 
@@ -78,9 +79,17 @@ fun AboutScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text("영어 단어사전 ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleLarge)
+            val data = remember { kr.engdict.app.data.DataPack.installed(context) }
+            Text(
+                "사전 데이터 ${data?.version ?: "없음"}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(onClick = onDataPack, modifier = Modifier.fillMaxWidth()) { Text("사전 데이터 업데이트 확인") }
             Text(
                 "인터넷 없이 동작하는 오픈소스 영한·한영 사전입니다. 광고와 데이터 수집이 없고, " +
-                    "카메라 사진과 검색 기록은 기기 밖으로 나가지 않습니다.",
+                    "카메라 사진과 검색 기록은 기기 밖으로 나가지 않습니다. 인터넷은 사전 데이터와 " +
+                    "손글씨 인식 모델(Digital Ink)을 처음 받을 때만 씁니다.",
                 style = MaterialTheme.typography.bodyMedium,
             )
             Text(

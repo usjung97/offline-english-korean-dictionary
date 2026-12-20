@@ -80,3 +80,24 @@ class SearchInputScreenshotTest {
         save(bmp, "handwriting_render")
     }
 }
+
+/** 사전 데이터 받기 화면(처음 실행할 때). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w393dp-h852dp-xxhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@SQLiteMode(SQLiteMode.Mode.LEGACY)
+class DataSetupScreenshotTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun firstRun() {
+        rule.setContent {
+            MaterialTheme(colorScheme = lightColorScheme()) { DataSetupScreen(update = false, onReady = {}) }
+        }
+        rule.waitForIdle()
+        val view = rule.activity.window.decorView
+        val bmp = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(android.graphics.Canvas(bmp))
+        val dir = File("build/screenshots").apply { mkdirs() }
+        File(dir, "data_setup.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+}

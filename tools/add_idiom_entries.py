@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """모은 영어·한국어 숙어와 그 뜻(사람이 만든 번역, 없으면 기계번역)을 사전 DB에 넣고 숙어 찾기 표를 만든다.
 
-    python3 tools/add_idiom_entries.py app/src/main/assets/dictionary.db data
+    python3 tools/add_idiom_entries.py datapack/files/dictionary.db data
       (data/en-idioms.tsv, data/en-idiom-glosses-ko.tsv, data/ko-idioms.tsv, data/ko-idiom-glosses-en.tsv 사용)
 
 그다음 tools/add_idioms.py 로 영어 숙어 찾기 표(en_idioms)를 다시 만든다. 한국어 숙어 표(ko_idioms)는 여기서 만든다.
