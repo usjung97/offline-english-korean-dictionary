@@ -109,4 +109,37 @@ class DictionaryRepositoryTest {
         assertTrue(repo.suggestions("appl").contains("apple"))
         assertTrue(repo.suggestions("사").contains("사과"))
     }
+
+    @Test fun idiomSearchHandlesInflectionAndPlaceholders() {
+        assertEquals("look forward to", repo.searchIdioms("look forward to").first().phrase)
+        assertEquals("look forward to", repo.searchIdioms("looked forward to").first().phrase)
+        assertEquals("make up one's mind", repo.searchIdioms("made up my mind").first().phrase)
+        assertTrue(repo.searchIdioms("take care").any { it.phrase == "take care" })
+        // 숙어 문장을 검색하면 바로 그 숙어 화면이 열린다.
+        assertEquals("look forward to", en("looking forward to")?.word)
+        assertEquals("give up", en("gave up")?.word)
+    }
+
+    @Test fun wordPageListsItsIdioms() {
+        val look = repo.idiomsWith("look").map { it.phrase }
+        assertTrue(look.toString(), "look up" in look && "look forward to" in look && "look after" in look)
+        assertTrue(repo.idiomsWith("look").all { it.meaning.isNotBlank() })
+    }
+
+    @Test fun idiomFoundInABookLine() {
+        val line = "We are looking forward to the trip".split(' ')
+        val hits = repo.idiomsInLine(line, line.indexOf("forward")).map { it.phrase }
+        assertTrue(hits.toString(), "look forward to" in hits)
+        val line2 = "She finally made up her mind".split(' ')
+        assertTrue(repo.idiomsInLine(line2, line2.indexOf("mind")).any { it.phrase == "make up one's mind" })
+        // 숙어가 아닌 줄
+        val line3 = "The cat sat on the mat".split(' ')
+        assertTrue(repo.idiomsInLine(line3, 1).none { it.phrase.split(' ').size > 3 })
+    }
+
+    @Test fun printIdiomSamples() {
+        for (q in listOf("look", "take", "break the ice", "piece of cake", "by the way", "put off", "get along")) {
+            println("IDIOM $q -> " + repo.searchIdioms(q, 6).joinToString { "${it.phrase}=${it.meaning.take(20)}" })
+        }
+    }
 }

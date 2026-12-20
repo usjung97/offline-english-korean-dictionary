@@ -34,15 +34,22 @@ import org.robolectric.annotation.SQLiteMode
 class CameraLayoutScreenshotTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
-    private fun shoot(name: String, word: String?, paused: Boolean = false, mode: LangMode = LangMode.Auto, y: Float = 0.30f) {
+    private fun shoot(
+        name: String, word: String?, paused: Boolean = false, mode: LangMode = LangMode.Auto, y: Float = 0.30f,
+        line: String? = null,
+    ) {
         val vm = AppViewModel(ApplicationProvider.getApplicationContext())
         val result = word?.let { runBlocking { vm.lookup(it) } }
+        val idioms = if (line != null && word != null) {
+            val words = line.split(' ')
+            runBlocking { vm.idiomsInLine(words, words.indexOf(word)) }
+        } else emptyList()
         rule.setContent {
             MaterialTheme(colorScheme = lightColorScheme()) {
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF8D8D8D), Color(0xFF5A5A5A))))) {
                     LiveControls(
                         vm = vm, onOpenWord = {}, paused = paused, onTogglePause = {},
-                        reading = word, shownWord = word, result = result, reticleY = y, mode = mode, onMode = {},
+                        reading = word, shownWord = word, result = result, idioms = idioms, reticleY = y, mode = mode, onMode = {},
                         torch = false, onTorch = {}, onTap = {}, onMove = {}, onMoveEnd = {},
                     )
                 }
@@ -59,5 +66,6 @@ class CameraLayoutScreenshotTest {
     @Test fun english() = shoot("camera_english", "apple")
     @Test fun koreanChoices() = shoot("camera_korean", "나는", mode = LangMode.KoEn)
     @Test fun pausedLongEntry() = shoot("camera_paused_long", "run", paused = true, mode = LangMode.EnKo)
+    @Test fun idiomInLine() = shoot("camera_idiom", "forward", mode = LangMode.EnKo, line = "We are looking forward to the trip")
     @Test fun empty() = shoot("camera_empty", null, y = 0.5f)
 }

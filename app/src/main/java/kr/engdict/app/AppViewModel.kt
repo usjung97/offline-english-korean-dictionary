@@ -12,6 +12,7 @@ import kotlinx.coroutines.withContext
 import kr.engdict.app.audio.PronunciationPlayer
 import kr.engdict.app.data.AudioRef
 import kr.engdict.app.data.DictionaryRepository
+import kr.engdict.app.data.IdiomHit
 import kr.engdict.app.data.LookupResult
 import kr.engdict.app.data.WordbookItem
 import kr.engdict.app.data.WordbookRepository
@@ -50,6 +51,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun lookup(text: String): LookupResult = withContext(Dispatchers.IO) { dict.lookup(text) }
 
     suspend fun suggestions(prefix: String): List<String> = withContext(Dispatchers.IO) { dict.suggestions(prefix) }
+
+    suspend fun searchIdioms(text: String): List<IdiomHit> = withContext(Dispatchers.IO) { dict.searchIdioms(text) }
+
+    suspend fun idiomsWith(word: String): List<IdiomHit> = withContext(Dispatchers.IO) { dict.idiomsWith(word) }
+
+    suspend fun idiomsInLine(line: List<String>, index: Int): List<IdiomHit> =
+        withContext(Dispatchers.IO) { dict.idiomsInLine(line, index) }
 
     fun play(word: String, audio: AudioRef?) {
         viewModelScope.launch { runCatching { player.play(word, audio) } }

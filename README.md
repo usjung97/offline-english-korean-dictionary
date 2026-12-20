@@ -38,6 +38,7 @@ python3 tools/pack_audio.py app/src/main/assets/dictionary.db app/src/main/asset
 
 # 3) 기기 내 합성: 발음 표(CMUdict → IPA)와 Norman 음성 모델(퍼블릭 도메인)
 python3 tools/add_phonemes.py app/src/main/assets/dictionary.db
+python3 tools/add_idioms.py app/src/main/assets/dictionary.db     # 숙어 찾기 표
 for f in en_US-norman-medium.onnx en_US-norman-medium.onnx.json; do
   curl -L -o app/src/main/assets/tts/$f \
     https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/norman/medium/$f

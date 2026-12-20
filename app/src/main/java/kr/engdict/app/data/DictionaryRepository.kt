@@ -54,6 +54,9 @@ class DictionaryRepository(private val context: Context) {
                 ?: LookupResult.NotFound(text, suggestions(text, 5))
         } else {
             lookupEnglish(text)?.let { LookupResult.English(it) }
+                // 여러 단어면 숙어로 찾아 본다(looked forward to → look forward to, make up my mind → make up one's mind).
+                ?: (if (' ' in text) searchIdioms(text, 1).firstOrNull()?.let { lookupEnglish(it.phrase) } else null)
+                    ?.let { LookupResult.English(it) }
                 ?: LookupResult.NotFound(text, spellSuggestions(text))
         }
     }
@@ -261,12 +264,97 @@ class DictionaryRepository(private val context: Context) {
     }
 
     /** 원어민·합성 음성 출처 표기용. */
+    // ---------------------------------------------------------------- 숙어
+
+    /** 한 단어의 기본형 후보 묶음(looked → look, took → take, mice → mouse). */
+    private fun alts(word: String): Set<String> {
+        val w = Idioms.clean(word)
+        if (w.isEmpty()) return emptySet()
+        val out = linkedSetOf(w)
+        db.rawQuery("SELECT base FROM en_exceptions WHERE inflected = ?", arrayOf(w)).use { c ->
+            while (c.moveToNext()) out += c.getString(0)
+        }
+        out += Morphy.candidates(w)
+        return out
+    }
+
+    private data class IdiomRow(val id: Long, val phrase: String, val tokens: List<String>, val quality: Int)
+
+    /** [anchor]의 기본형 후보 중 하나가 들어 있는 숙어들. */
+    private fun idiomsContaining(anchor: Set<String>, limit: Int = 400): List<IdiomRow> {
+        val out = LinkedHashMap<Long, IdiomRow>()
+        for (a in anchor) {
+            if (a.length < 2 && a != "a") continue
+            db.rawQuery(
+                "SELECT word_id, phrase, norm, quality FROM en_idioms WHERE (' ' || norm || ' ') LIKE ? LIMIT $limit",
+                arrayOf("% $a %"),
+            ).use { c ->
+                while (c.moveToNext()) {
+                    val id = c.getLong(0)
+                    out.getOrPut(id) { IdiomRow(id, c.getString(1), c.getString(2).split(' '), c.getInt(3)) }
+                }
+            }
+        }
+        return out.values.toList()
+    }
+
+    private fun firstMeaning(wordId: Long): String =
+        db.rawQuery(
+            "SELECT ko FROM en_senses WHERE word_id = ? ORDER BY (src = 'mt'), rank LIMIT 1", arrayOf(wordId.toString()),
+        ).use { c -> if (c.moveToFirst()) c.getString(0) else "" }
+
+    /** 고를 단어: 기능어가 아닌 가장 긴 단어(숙어 후보를 좁히는 데 쓴다). */
+    private fun anchorIndex(words: List<String>): Int =
+        words.indices.maxByOrNull { i -> (if (words[i] in IDIOM_STOP) 0 else 100) + words[i].length } ?: 0
+
+    /**
+     * 숙어 찾기. 검색어의 단어가 순서대로 들어 있는 숙어를 꼭 맞는 것 → 사람이 만든 뜻이 있는 것 → 짧은 것 순으로.
+     * 한 단어만 넣으면 그 단어가 들어간 숙어를 모두 보여 준다(take → take care, take off …).
+     */
+    fun searchIdioms(query: String, limit: Int = 50): List<IdiomHit> {
+        val words = query.split(Regex("\\s+")).map { Idioms.clean(it) }.filter { it.isNotEmpty() }
+        if (words.isEmpty() || Script.isKorean(query)) return emptyList()
+        val q = words.map { alts(it) }
+        val anchor = q[anchorIndex(words)]
+        return idiomsContaining(anchor)
+            .mapNotNull { r -> Idioms.subsequence(q, r.tokens).takeIf { it >= 0 }?.let { r to it } }
+            .sortedWith(compareBy({ it.second }, { -it.first.quality }, { it.first.tokens.size }, { it.first.phrase }))
+            .take(limit)
+            .map { (r, _) -> IdiomHit(r.phrase, firstMeaning(r.id)) }
+    }
+
+    /** 단어 화면용: 이 단어가 들어간 숙어(단어 자신은 빼고). */
+    fun idiomsWith(word: String, limit: Int = 60): List<IdiomHit> {
+        if (' ' in word.trim()) return emptyList()
+        val a = alts(word)
+        return idiomsContaining(a)
+            .filter { r -> r.tokens.any { it in a } }
+            .sortedWith(compareBy({ -it.quality }, { it.tokens.size }, { it.phrase }))
+            .take(limit)
+            .map { IdiomHit(it.phrase, firstMeaning(it.id)) }
+    }
+
+    /** 카메라용: 책의 한 줄에서 [index]번째 단어를 포함하는 숙어(긴 것부터). */
+    fun idiomsInLine(line: List<String>, index: Int, limit: Int = 3): List<IdiomHit> {
+        if (index !in line.indices) return emptyList()
+        val words = line.map { Idioms.clean(it) }
+        val q = words.map { alts(it) }
+        return idiomsContaining(q[index])
+            .filter { r -> r.tokens.size <= line.size + 2 && Idioms.inLine(q, r.tokens, index) }
+            .sortedWith(compareBy({ -it.tokens.size }, { -it.quality }, { it.phrase }))
+            .take(limit)
+            .map { IdiomHit(it.phrase, firstMeaning(it.id)) }
+    }
+
     fun attributions(): List<Triple<String, String, String>> =
         db.rawQuery("SELECT title, author, license FROM attribution ORDER BY title", null).use { c ->
             buildList { while (c.moveToNext()) add(Triple(c.getString(0), c.getString(1) ?: "", c.getString(2) ?: "")) }
         }
 
     companion object {
+        private val IDIOM_STOP = setOf("a", "an", "the", "to", "of", "in", "on", "at", "for", "with", "by", "up", "out",
+            "one's", "someone", "something", "it", "and", "my", "your", "his", "her", "our", "their")
+
         private val HAS_WORD = Regex("[A-Za-z]{2}")
         private val HANJA_GLOSS = Regex("^[\\u3400-\\u9FFF\\uF900-\\uFAFF]+\\s*:")
         private val FORM_GLOSS = Regex(

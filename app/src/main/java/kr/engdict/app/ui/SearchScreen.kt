@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -59,6 +60,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kr.engdict.app.AppViewModel
+import kr.engdict.app.data.IdiomHit
+import kr.engdict.app.data.Script
 
 /** 검색어를 넣는 방법. 사용해 보고 마음에 드는 방법을 고르면 다음에도 그 방법으로 열린다. */
 enum class InputMethod(val label: String) {
@@ -130,9 +133,16 @@ fun SearchScreen(vm: AppViewModel, onOpenWord: (String) -> Unit, onAbout: () -> 
         if (wordInk.current.isEmpty()) commitWord()
     }
 
+    // 결과 목록: 단어 또는 숙어. 두 단어 이상 넣으면 숙어 목록으로 바뀐다.
+    var showIdioms by rememberSaveable { mutableStateOf(false) }
+    var idioms by remember { mutableStateOf<List<IdiomHit>>(emptyList()) }
     LaunchedEffect(text) {
+        if (text.trim().contains(' ')) showIdioms = true
         delay(120) // 타이핑 중 과도한 조회 방지
         suggestions = vm.suggestions(text)
+    }
+    LaunchedEffect(text, showIdioms) {
+        idioms = if (showIdioms && text.isNotBlank()) { delay(150); vm.searchIdioms(text) } else emptyList()
     }
 
     val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
@@ -209,6 +219,27 @@ fun SearchScreen(vm: AppViewModel, onOpenWord: (String) -> Unit, onAbout: () -> 
             InputMethod.Voice -> VoicePanel(onListen = ::listen)
         }
 
+        if (text.isNotBlank() && !Script.isKorean(text)) {
+            ResultKindRow(showIdioms, Modifier.padding(top = 8.dp)) { showIdioms = it }
+        }
+        if (showIdioms && text.isNotBlank() && !Script.isKorean(text)) {
+            LazyColumn(Modifier.fillMaxSize()) {
+                if (idioms.isEmpty()) {
+                    item {
+                        Text(
+                            "‘${text.trim()}’이(가) 들어간 숙어를 찾지 못했어요.",
+                            Modifier.padding(vertical = 16.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                items(idioms) { h ->
+                    Column(Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) { IdiomRow(h, onOpenWord) }
+                    HorizontalDivider()
+                }
+            }
+            return@Column
+        }
         LazyColumn(Modifier.fillMaxSize()) {
             items(suggestions) { s ->
                 Text(
@@ -218,6 +249,23 @@ fun SearchScreen(vm: AppViewModel, onOpenWord: (String) -> Unit, onAbout: () -> 
                 )
                 HorizontalDivider()
             }
+        }
+    }
+}
+
+/** 검색 결과 종류: 단어 / 숙어. */
+@Composable
+internal fun ResultKindRow(idioms: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected = !idioms, onClick = { onChange(false) }, label = { Text("단어") })
+        FilterChip(selected = idioms, onClick = { onChange(true) }, label = { Text("숙어") })
+        if (idioms) {
+            Text(
+                "단어 하나를 넣으면 그 단어가 들어간 숙어를 모두 보여 줘요",
+                Modifier.align(androidx.compose.ui.Alignment.CenterVertically),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

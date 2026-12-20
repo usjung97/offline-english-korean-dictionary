@@ -37,6 +37,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.TextButton
+import kr.engdict.app.data.IdiomHit
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -123,6 +129,9 @@ fun EnglishHeader(vm: AppViewModel, entry: EnglishEntry, big: Boolean = true) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EnglishContent(vm: AppViewModel, entry: EnglishEntry, onOpenWord: (String) -> Unit, modifier: Modifier) {
+    var idioms by remember(entry.word) { mutableStateOf<List<IdiomHit>>(emptyList()) }
+    var showAllIdioms by remember(entry.word) { mutableStateOf(false) }
+    LaunchedEffect(entry.word) { idioms = vm.idiomsWith(entry.word) }
     LazyColumn(modifier, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             EnglishHeader(vm, entry)
@@ -179,7 +188,34 @@ private fun EnglishContent(vm: AppViewModel, entry: EnglishEntry, onOpenWord: (S
                 }
             }
         }
+        // 이 단어가 들어간 숙어 (look → look up, look after, look forward to …)
+        if (idioms.isNotEmpty()) {
+            item { HorizontalDivider(); PosHeader("숙어 ${idioms.size}개") }
+            val shown = if (showAllIdioms) idioms else idioms.take(IDIOMS_PREVIEW)
+            shown.forEach { h -> item { IdiomRow(h, onOpenWord) } }
+            if (!showAllIdioms && idioms.size > IDIOMS_PREVIEW) {
+                item {
+                    TextButton(onClick = { showAllIdioms = true }) { Text("숙어 모두 보기 (${idioms.size}개)") }
+                }
+            }
+        }
         item { Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+private const val IDIOMS_PREVIEW = 8
+
+@Composable
+fun IdiomRow(h: IdiomHit, onOpenWord: (String) -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clickable { onOpenWord(h.phrase) }.padding(vertical = 4.dp),
+    ) {
+        Text(h.phrase, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary)
+        if (h.meaning.isNotBlank()) {
+            Text(h.meaning, style = MaterialTheme.typography.bodyMedium, maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
     }
 }
 

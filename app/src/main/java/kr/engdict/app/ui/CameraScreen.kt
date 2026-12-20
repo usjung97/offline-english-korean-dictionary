@@ -105,6 +105,7 @@ import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
 import java.util.concurrent.Executors
 import kr.engdict.app.AppViewModel
+import kr.engdict.app.data.IdiomHit
 import kr.engdict.app.data.LookupResult
 import kr.engdict.app.data.posLabel
 import kotlin.math.roundToInt
@@ -243,7 +244,8 @@ private fun rotateRect(r: Rect, rotation: Int, w: Int, h: Int): Rect = when (rot
 }
 
 private class ReticleAnalyzer(
-    private val onCandidate: (String?) -> Unit,
+    /** 칸 안의 단어, 그 단어가 있는 줄의 단어들, 줄에서 몇 번째인지(숙어 찾기용). */
+    private val onCandidate: (String?, List<String>, Int) -> Unit,
 ) : ImageAnalysis.Analyzer {
     private val recognizer = newRecognizer()
     @Volatile var paused = false
@@ -273,14 +275,19 @@ private class ReticleAnalyzer(
             .addOnSuccessListener { text ->
                 var best: String? = null
                 var bestDist = Float.MAX_VALUE
-                for (block in text.textBlocks) for (line in block.lines) for (el in line.elements) {
-                    val box = el.boundingBox ?: continue
-                    if (!Rect.intersects(box, reticle)) continue
-                    val t = token.find(el.text)?.value ?: continue
+                var bestLine: List<String> = emptyList()
+                var bestIndex = -1
+                for (block in text.textBlocks) for (line in block.lines) line.elements.forEachIndexed { i, el ->
+                    val box = el.boundingBox ?: return@forEachIndexed
+                    if (!Rect.intersects(box, reticle)) return@forEachIndexed
+                    val t = token.find(el.text)?.value ?: return@forEachIndexed
                     val d = kotlin.math.hypot(box.exactCenterX() - cx, box.exactCenterY() - cy)
-                    if (d < bestDist) { bestDist = d; best = t }
+                    if (d < bestDist) {
+                        bestDist = d; best = t
+                        bestLine = line.elements.map { it.text }; bestIndex = i
+                    }
                 }
-                onCandidate(best)
+                onCandidate(best, bestLine, bestIndex)
             }
             .addOnCompleteListener { image.close() }
     }
@@ -297,6 +304,8 @@ private fun LiveCamera(vm: AppViewModel, onOpenWord: (String) -> Unit) {
     var shownWord by remember { mutableStateOf<String?>(null) }    // 카드에 보여 주는 단어
     var lookupKey by remember { mutableIntStateOf(0) }
     var result by remember { mutableStateOf<LookupResult?>(null) }
+    var idioms by remember { mutableStateOf<List<IdiomHit>>(emptyList()) }
+    var shownLine by remember { mutableStateOf<Pair<List<String>, Int>>(emptyList<String>() to -1) }
     var reticleY by remember { mutableFloatStateOf(prefs.getFloat(KEY_Y, RETICLE_Y_DEFAULT)) }
     var mode by remember {
         mutableStateOf(runCatching { LangMode.valueOf(prefs.getString(KEY_MODE, null) ?: "") }.getOrDefault(LangMode.Auto))
@@ -307,13 +316,14 @@ private fun LiveCamera(vm: AppViewModel, onOpenWord: (String) -> Unit) {
     // 최근 3번 중 2번 같은 글자가 읽히면 확정한다. 조준 칸을 눌렀으면 다음에 읽힌 글자를 바로 확정한다.
     val tracker = remember { WordTracker() }
     val analyzer = remember {
-        ReticleAnalyzer { cand ->
+        ReticleAnalyzer { cand, line, index ->
             if (pausedState.value) return@ReticleAnalyzer
             reading = cand
             val stable = tracker.offer(cand) ?: return@ReticleAnalyzer
             val forced = tracker.consumeForced()
             if (forced || !stable.equals(shownState.value, ignoreCase = true)) {
                 shownWord = stable
+                shownLine = line to index
                 lookupKey++
             }
         }
@@ -330,7 +340,10 @@ private fun LiveCamera(vm: AppViewModel, onOpenWord: (String) -> Unit) {
     }
     LaunchedEffect(lookupKey) {
         val w = shownWord ?: return@LaunchedEffect
-        result = vm.lookup(w)   // 사전에 없는 단어여도 결과를 바꿔, 이전 단어가 남아 있지 않게 한다.
+        val r = vm.lookup(w)
+        // 같은 줄에서 이어지는 숙어(look forward to, make up one's mind)도 함께 찾는다.
+        idioms = if (r is LookupResult.English) vm.idiomsInLine(shownLine.first, shownLine.second) else emptyList()
+        result = r   // 사전에 없는 단어여도 결과를 바꿔, 이전 단어가 남아 있지 않게 한다.
     }
 
     CameraView(analyzer) { focusAt, torch, toggleTorch ->
@@ -344,7 +357,7 @@ private fun LiveCamera(vm: AppViewModel, onOpenWord: (String) -> Unit) {
         LiveControls(
             vm = vm, onOpenWord = onOpenWord,
             paused = paused, onTogglePause = { paused = !paused },
-            reading = reading, shownWord = shownWord, result = result,
+            reading = reading, shownWord = shownWord, result = result, idioms = idioms,
             reticleY = reticleY, mode = mode,
             onMode = { mode = it; prefs.edit().putString(KEY_MODE, it.name).apply() },
             torch = torch, onTorch = toggleTorch,
@@ -368,6 +381,7 @@ internal fun LiveControls(
     reading: String?,
     shownWord: String?,
     result: LookupResult?,
+    idioms: List<IdiomHit> = emptyList(),
     reticleY: Float,
     mode: LangMode,
     onMode: (LangMode) -> Unit,
@@ -390,7 +404,7 @@ internal fun LiveControls(
         ) {
             // 조준 칸 안의 글자가 카드의 단어와 달라지면 카드를 흐리게 해 '바뀌는 중'임을 보여 준다.
             val updating = !paused && reading != null && !reading.equals(shownWord, ignoreCase = true)
-            result?.let { LiveCard(vm, it, onOpenWord, dimmed = updating, maxHeight = boxHeight * 0.42f) }
+            result?.let { LiveCard(vm, it, idioms, onOpenWord, dimmed = updating, maxHeight = boxHeight * 0.42f) }
             Spacer(Modifier.height(8.dp))
             Button(
                 onClick = onTogglePause,
@@ -520,7 +534,14 @@ private fun ReticleOverlay(
 
 @kotlin.OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LiveCard(vm: AppViewModel, result: LookupResult, onOpenWord: (String) -> Unit, dimmed: Boolean, maxHeight: Dp) {
+private fun LiveCard(
+    vm: AppViewModel,
+    result: LookupResult,
+    idioms: List<IdiomHit>,
+    onOpenWord: (String) -> Unit,
+    dimmed: Boolean,
+    maxHeight: Dp,
+) {
     Card(Modifier.fillMaxWidth().heightIn(max = maxHeight).alpha(if (dimmed) 0.55f else 1f).clickable {
         when (result) {
             is LookupResult.English -> onOpenWord(result.entry.word)
@@ -535,6 +556,24 @@ private fun LiveCard(vm: AppViewModel, result: LookupResult, onOpenWord: (String
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) { EnglishHeader(vm, e, big = false) }
                         WordbookStar(vm, e.word, e.senses.firstOrNull()?.ko, "en")
+                    }
+                    // 줄에서 숙어를 찾았으면 단어 뜻보다 먼저 보여 준다(책에서는 숙어 뜻이 맞는 경우가 많다).
+                    if (idioms.isNotEmpty()) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(bottom = 6.dp)
+                                .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                        ) {
+                            Text("이 줄의 숙어", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                            idioms.take(2).forEach { h ->
+                                Column(Modifier.fillMaxWidth().clickable { onOpenWord(h.phrase) }.padding(vertical = 2.dp)) {
+                                    Text(h.phrase, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer)
+                                    Text(h.meaning, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer)
+                                }
+                            }
+                        }
                     }
                     e.senses.take(3).forEach { s ->
                         val label = posLabel(s.pos)

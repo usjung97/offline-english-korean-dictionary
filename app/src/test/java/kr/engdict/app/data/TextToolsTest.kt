@@ -52,3 +52,21 @@ class HandwritingTextTest {
         org.junit.Assert.assertEquals("look up", clean("Look\nup", false))
     }
 }
+
+class WordbookArrangeTest {
+    private fun item(w: String, lang: String, t: Long) = WordbookItem(w, "", lang, t, 0, 0)
+    private val items = listOf(
+        item("banana", "en", 3), item("사과", "ko", 1), item("Apple", "en", 2), item("가방", "ko", 4), item("cherry", "en", 5),
+    )
+    private fun words(f: kr.engdict.app.ui.WordbookFilter, s: kr.engdict.app.ui.WordbookSort) =
+        kr.engdict.app.ui.arrangeWordbook(items, f, s).map { it.word }
+
+    @org.junit.Test fun filterAndSort() {
+        org.junit.Assert.assertEquals(listOf("Apple", "banana", "cherry", "가방", "사과"),
+            words(kr.engdict.app.ui.WordbookFilter.All, kr.engdict.app.ui.WordbookSort.Alphabet))
+        org.junit.Assert.assertEquals(listOf("cherry", "banana", "Apple"),
+            words(kr.engdict.app.ui.WordbookFilter.EnKo, kr.engdict.app.ui.WordbookSort.Newest))
+        org.junit.Assert.assertEquals(listOf("사과", "가방"),
+            words(kr.engdict.app.ui.WordbookFilter.KoEn, kr.engdict.app.ui.WordbookSort.Oldest))
+    }
+}
