@@ -106,6 +106,10 @@ class DictionaryRepository(private val context: Context) {
             if (c.moveToFirst()) c.getLong(0) else null
         }
 
+    /** 화면에 보여 줄 만한 영어 뜻인지: 활용형 안내, 한자 한 글자 풀이(奈: how), 영어 단어가 없는 조각(<, N)은 뺀다. */
+    private fun showable(en: String): Boolean =
+        !isFormGloss(en) && !HANJA_GLOSS.containsMatchIn(en) && HAS_WORD.containsMatchIn(en)
+
     /** "주다의 활용형"처럼 다른 단어를 가리키기만 하는 뜻풀이. */
     private fun isFormGloss(en: String): Boolean = FORM_GLOSS.containsMatchIn(en)
 
@@ -174,7 +178,8 @@ class DictionaryRepository(private val context: Context) {
         val main = ranked.first()
         val (id, allSenses) = load(main)!!
         // 다른 표제어를 가리키기만 하는 뜻은 선택지로 대신 보여 준다.
-        val senses = allSenses.filterNot { isFormGloss(it.en) }.ifEmpty { allSenses }
+        // 한자 한 글자의 뜻풀이(奈: how)는 아이에게 혼란스러워 뺀다.
+        val senses = allSenses.filter { showable(it.en) }.ifEmpty { allSenses }
         val alternatives = ranked.drop(1).mapNotNull { w ->
             if ((score[w] ?: 0) < 45) return@mapNotNull null
             // 보충 사전이 어절(말을)을 따로 둔 경우: 조사를 뗀 표제어(말)와 같은 내용이므로 뺀다.
@@ -183,7 +188,7 @@ class DictionaryRepository(private val context: Context) {
             // 활용형만 담은 항목(먹었다, 아름다운)은 기본형과 겹치므로 빼고, 고유한 뜻이 있는 표제어만 보여 준다.
             if (koQuality(ss) == 0 && score.size > 1) return@mapNotNull null
             if (koQuality(ss) == 1 && goodBases(w).isNotEmpty()) return@mapNotNull null
-            val first = ss.firstOrNull { !isFormGloss(it.en) } ?: return@mapNotNull null
+            val first = ss.firstOrNull { showable(it.en) } ?: return@mapNotNull null
             w to first.en
         }.take(5)
         val examples = db.rawQuery(
@@ -256,6 +261,8 @@ class DictionaryRepository(private val context: Context) {
         }
 
     companion object {
+        private val HAS_WORD = Regex("[A-Za-z]{2}")
+        private val HANJA_GLOSS = Regex("^[\\u3400-\\u9FFF\\uF900-\\uFAFF]+\\s*:")
         private val FORM_GLOSS = Regex(
             "(form|adnominal|infinitive|conjugation|conjunctive|contraction|abbreviation|determiner|tense|participle|honorific|stem)( form)? of |-marked form of|: see -",
             RegexOption.IGNORE_CASE,

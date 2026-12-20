@@ -29,6 +29,7 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SuggestionChip
@@ -78,6 +79,7 @@ fun WordDetailScreen(
                             Icon(
                                 if (saved) Icons.Filled.Star else Icons.Filled.StarBorder,
                                 if (saved) "단어장에서 빼기" else "단어장에 추가",
+                                tint = if (saved) StarYellow else LocalContentColor.current,
                             )
                         }
                     }

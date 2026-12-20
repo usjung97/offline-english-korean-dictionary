@@ -12,8 +12,8 @@ android {
         applicationId = "kr.engdict.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 3
-        versionName = "2.1"
+        versionCode = 4
+        versionName = "2.2"
     }
 
     buildTypes {
@@ -74,9 +74,9 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
 
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.robolectric:robolectric:4.14.1") {
-        // 네이티브 런타임(대용량)은 쓰지 않고 sqlite4java(LEGACY SQLite 모드)로 DB 테스트를 돌린다.
-        exclude(group = "org.robolectric", module = "nativeruntime-dist-compat")
-    }
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    // 화면 그림 확인용(Robolectric 네이티브 그래픽으로 Compose 화면을 이미지로 저장)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
     testImplementation("androidx.test:core:1.6.1")
 }

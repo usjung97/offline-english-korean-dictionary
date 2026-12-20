@@ -7,7 +7,7 @@
 | 탭 | 내용 |
 |---|---|
 | 검색 | 영어나 한글을 입력하면 자동으로 영→한/한→영을 고름. 자동완성, 철자 교정("혹시 receive?") |
-| 카메라 | **실시간**: 화면 가운데 조준선에 단어를 맞추면 아래 카드에 뜻이 바로 나옴(일시정지·플래시·확대). **촬영**: 사진을 찍고 단어를 눌러 뜻 보기 |
+| 카메라 | 앱을 열면 바로 시작. 노란 칸에 단어를 맞추면 아래 카드에 뜻이 나옴. 자동/영→한/한→영 선택, 칸을 누르면 다시 읽기, 길게 눌러 위아래로 옮기기, 멈추기·플래시·확대 |
 | 단어장 | ☆로 저장한 단어와 퀴즈 정답/오답 기록 |
 | 퀴즈 | 단어장 영어 단어로 4지선다 한국어 뜻 맞히기(자주 틀린 단어가 더 자주 나옴) |
 
@@ -44,7 +44,7 @@ python3 tools/pack_audio.py app/src/main/assets/dictionary.db app/src/main/asset
 #    vits-piper-en_US-joe-medium 폴더의 .onnx, tokens.txt, espeak-ng-data를
 #    app/src/main/assets/tts/vits-piper-en_US-joe-medium/ 에 복사
 
-./gradlew testDebugUnitTest    # 실제 사전 DB로 검색 동작을 확인하는 테스트 포함
+./gradlew testDebugUnitTest    # 실제 사전 DB 검색 테스트, 카메라 화면 그림(app/build/screenshots/) 포함
 ./gradlew assembleRelease      # app/build/outputs/apk/release/app-release.apk
 ```
 
@@ -60,7 +60,8 @@ app/src/main/java/kr/engdict/app/
   data/SpellCorrector.kt       철자 교정(편집 거리)
   data/WordbookRepository      단어장 저장
   audio/PronunciationPlayer    묶음 발음 재생, 없으면 Piper로 합성
-  ui/CameraScreen.kt           CameraX + ML Kit 한국어 OCR(실시간 조준·촬영)
+  ui/CameraScreen.kt           CameraX + ML Kit 한국어 OCR(실시간 조준)
+  ui/WordTracker.kt            실시간 인식 결과를 모아 단어 확정
   ui/…                         검색·단어·단어장·퀴즈·앱 정보 화면
 tools/
   build_dictionary.py          여러 사전을 합쳐 SQLite 사전 DB 생성
