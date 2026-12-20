@@ -1,12 +1,17 @@
 package kr.engdict.app.data
 
-/** 영어 단어의 한국어 뜻 하나. [src]: wikt(Wiktionary) · kowikt(한국어 Wiktionary) · mt(자동 번역) · kengdic */
+/**
+ * 영어 단어의 한국어 뜻 하나. [src]: wikt(Wiktionary) · kowikt(한국어 Wiktionary) · mt(자동 번역) · kengdic
+ * · wikt-idiom(숙어의 Wiktionary 번역) · mt-idiom(숙어 뜻풀이 자동 번역)
+ */
 data class KoSense(val pos: String, val ko: String, val src: String) {
-    val isMachineTranslated: Boolean get() = src == "mt"
+    val isMachineTranslated: Boolean get() = src.startsWith("mt")
 }
 
 /** 한국어 단어의 영어 뜻 하나. */
-data class EnSense(val pos: String, val en: String, val src: String)
+data class EnSense(val pos: String, val en: String, val src: String) {
+    val isMachineTranslated: Boolean get() = src.startsWith("mt")
+}
 
 data class Example(val first: String, val second: String)
 

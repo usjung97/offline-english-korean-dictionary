@@ -8,13 +8,15 @@
 |---|---|
 | 검색 | 영어나 한글을 입력하면 자동으로 영→한/한→영을 고름. 자동완성, 철자 교정("혹시 receive?") |
 | 카메라 | 앱을 열면 바로 시작. 노란 칸에 단어를 맞추면 아래 카드에 뜻이 나옴. 자동/영→한/한→영 선택, 칸을 누르면 다시 읽기, 길게 눌러 위아래로 옮기기, 멈추기·플래시·확대 |
-| 단어장 | ☆로 저장한 단어와 퀴즈 정답/오답 기록 |
+| 검색 | 키보드, 손글씨(한 글자씩 / 단어 통째로), 말하기로 입력. 결과를 단어 / 숙어로 바꿔 보기 |
+| 단어장 | ☆로 저장한 단어. 모두·영→한·한→영으로 나눠 보기, 최근 추가순·오래된 순·ABC·가나다순 정렬, 퀴즈 정답/오답 기록 |
 | 퀴즈 | 단어장 영어 단어로 4지선다 한국어 뜻 맞히기(자주 틀린 단어가 더 자주 나옴) |
 
 * **완전 오프라인**: 사전, OCR 모델, 발음 음성이 모두 APK 안에 들어 있어 인터넷 권한 자체가 없습니다. 광고와 데이터 수집도 없습니다.
 * **영→한**: 영어 표제어 137,496개. 사람이 만든 뜻(Wiktionary)을 먼저 보여 주고, 없으면 WordNet 뜻풀이를 기계번역한 뜻을 "자동 번역" 표시와 함께 보여 줍니다.
 * **한→영**: 한국어 표제어 121,788개. `학교에서 → 학교`, `먹었다 → 먹다`, `예뻐요 → 예쁘다`처럼 조사와 어미를 떼고 찾습니다.
 * **활용형**: `ran → run`, `mice → mouse`, `studied → study`.
+* **숙어**: 영어 숙어·구동사·속담 약 3만 개(`looked forward to → look forward to`, `made up my mind → make up one's mind`)와 한국어 관용구·속담 약 400개(`발이 넓어서 → 발이 넓다`). 단어 화면에 그 단어가 들어간 숙어 목록이 나오고, 카메라는 조준한 단어가 든 줄에서 숙어를 찾아 함께 보여 줍니다.
 * **발음**: 발음기호(IPA)와 🔊 발음 듣기. 자주 쓰는 단어 약 7.9만 개는 미리 만든 음성(Kokoro, 미국 남자)이, 나머지 단어와 예문은 휴대폰에서 바로 합성한 음성(Norman, 미국 남자, 퍼블릭 도메인)이 나옵니다.
 
 ## 설치
@@ -38,7 +40,12 @@ python3 tools/pack_audio.py app/src/main/assets/dictionary.db app/src/main/asset
 
 # 3) 기기 내 합성: 발음 표(CMUdict → IPA)와 Norman 음성 모델(퍼블릭 도메인)
 python3 tools/add_phonemes.py app/src/main/assets/dictionary.db
-python3 tools/add_idioms.py app/src/main/assets/dictionary.db     # 숙어 찾기 표
+# 숙어: 영어 Wiktionary 전체 추출본(kaikki.org)에서 숙어를 뽑고, 뜻풀이를 번역해 넣은 뒤 찾기 표를 만든다
+python3 tools/extract_en_idioms.py dict-sources/wiktionary/enwikt-english-full.jsonl.gz data/en-idioms.tsv
+python3 tools/extract_ko_idioms.py dict-sources/wiktionary data/en-idioms.tsv data/ko-idioms.tsv
+#   (번역: tools/translate_lines.py, 결과는 data/*-glosses-*.tsv 로 저장소에 들어 있음)
+python3 tools/add_idiom_entries.py app/src/main/assets/dictionary.db data
+python3 tools/add_idioms.py app/src/main/assets/dictionary.db
 for f in en_US-norman-medium.onnx en_US-norman-medium.onnx.json; do
   curl -L -o app/src/main/assets/tts/$f \
     https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/norman/medium/$f

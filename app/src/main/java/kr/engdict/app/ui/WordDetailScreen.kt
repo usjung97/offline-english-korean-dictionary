@@ -222,6 +222,9 @@ fun IdiomRow(h: IdiomHit, onOpenWord: (String) -> Unit) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun KoreanContent(vm: AppViewModel, entry: KoreanEntry, onOpenWord: (String) -> Unit, modifier: Modifier) {
+    var idioms by remember(entry.word) { mutableStateOf<List<IdiomHit>>(emptyList()) }
+    var showAllIdioms by remember(entry.word) { mutableStateOf(false) }
+    LaunchedEffect(entry.word) { idioms = vm.idiomsWith(entry.word) }
     LazyColumn(modifier, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Text(entry.word, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
@@ -265,6 +268,9 @@ private fun KoreanContent(vm: AppViewModel, entry: KoreanEntry, onOpenWord: (Str
                         style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier.padding(vertical = 3.dp),
                     )
+                    if (s.isMachineTranslated) {
+                        Text("자동 번역", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                    }
                 }
             }
         }
@@ -272,7 +278,8 @@ private fun KoreanContent(vm: AppViewModel, entry: KoreanEntry, onOpenWord: (Str
         item {
             val words = entry.senses.flatMap { s ->
                 s.en.removePrefix("to ").split(',', ';').map { it.trim().removePrefix("to ").removePrefix("be ") }
-            }.filter { it.isNotEmpty() && it.length <= 20 && !it.contains('(') }.distinct().take(8)
+            }.filter { it.isNotEmpty() && it.length <= 20 && !it.contains('(') && it.all { c -> c.code < 0x80 } }
+                .distinct().take(8)
             if (words.isNotEmpty()) {
                 PosHeader("영어 단어 찾아보기")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -292,6 +299,15 @@ private fun KoreanContent(vm: AppViewModel, entry: KoreanEntry, onOpenWord: (Str
                         }
                     }
                 }
+            }
+        }
+        // 이 단어가 들어간 한국어 숙어 (눈 → 눈이 높다, 눈에 띄다)
+        if (idioms.isNotEmpty()) {
+            item { HorizontalDivider(); PosHeader("숙어 ${idioms.size}개") }
+            val shown = if (showAllIdioms) idioms else idioms.take(IDIOMS_PREVIEW)
+            shown.forEach { h -> item { IdiomRow(h, onOpenWord) } }
+            if (!showAllIdioms && idioms.size > IDIOMS_PREVIEW) {
+                item { TextButton(onClick = { showAllIdioms = true }) { Text("숙어 모두 보기 (${idioms.size}개)") } }
             }
         }
         item { Spacer(Modifier.height(24.dp)) }

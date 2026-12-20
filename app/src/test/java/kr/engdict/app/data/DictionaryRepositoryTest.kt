@@ -142,4 +142,21 @@ class DictionaryRepositoryTest {
             println("IDIOM $q -> " + repo.searchIdioms(q, 6).joinToString { "${it.phrase}=${it.meaning.take(20)}" })
         }
     }
+
+    @Test fun moreEnglishIdiomsFromWiktionary() {
+        assertEquals("break the ice", repo.searchIdioms("break the ice").first().phrase)
+        assertEquals("under the weather", repo.searchIdioms("under the weather").first().phrase)
+        val e = en("hit the books")
+        assertNotNull(e)
+        assertTrue(e!!.senses.isNotEmpty())
+        assertEquals("take care of", en("took care of")?.word)
+    }
+
+    @Test fun koreanIdioms() {
+        assertEquals("발이 넓다", repo.searchIdioms("발이 넓어서").first().phrase)
+        assertTrue(repo.searchIdioms("시치미").any { it.phrase == "시치미를 떼다" })
+        assertEquals("시치미를 떼다", ko("시치미를 떼다")?.word)
+        assertTrue(repo.idiomsWith("발").any { it.phrase == "발이 넓다" })
+        assertTrue(repo.searchIdioms("식은 죽 먹기").first().meaning.isNotBlank())
+    }
 }

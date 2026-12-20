@@ -51,6 +51,9 @@ class DictionaryRepository(private val context: Context) {
         val text = raw.trim()
         return if (Script.isKorean(text)) {
             lookupKorean(text)?.let { LookupResult.Korean(it) }
+                // 띄어 쓴 말이면 한국어 숙어로 찾아 본다(발이 넓어서 → 발이 넓다).
+                ?: (if (' ' in text) searchKoIdioms(text, 1).firstOrNull()?.let { lookupKorean(it.phrase) } else null)
+                    ?.let { LookupResult.Korean(it) }
                 ?: LookupResult.NotFound(text, suggestions(text, 5))
         } else {
             lookupEnglish(text)?.let { LookupResult.English(it) }
@@ -256,7 +259,7 @@ class DictionaryRepository(private val context: Context) {
             val id = Random.nextLong(1, maxId + 1)
             db.rawQuery(
                 """SELECT s.ko FROM en_senses s JOIN en_words w ON w.id = s.word_id
-                   WHERE w.id = ? AND w.freq > 2 AND s.src <> 'mt' ORDER BY s.rank LIMIT 1""",
+                   WHERE w.id = ? AND w.freq > 2 AND s.src NOT LIKE 'mt%' ORDER BY s.rank LIMIT 1""",
                 arrayOf(id.toString()),
             ).use { c -> if (c.moveToFirst()) c.getString(0).takeIf { it !in exclude }?.let { out += it } }
         }
@@ -300,7 +303,7 @@ class DictionaryRepository(private val context: Context) {
 
     private fun firstMeaning(wordId: Long): String =
         db.rawQuery(
-            "SELECT ko FROM en_senses WHERE word_id = ? ORDER BY (src = 'mt'), rank LIMIT 1", arrayOf(wordId.toString()),
+            "SELECT ko FROM en_senses WHERE word_id = ? ORDER BY (src LIKE 'mt%'), rank LIMIT 1", arrayOf(wordId.toString()),
         ).use { c -> if (c.moveToFirst()) c.getString(0) else "" }
 
     /** 고를 단어: 기능어가 아닌 가장 긴 단어(숙어 후보를 좁히는 데 쓴다). */
@@ -312,6 +315,7 @@ class DictionaryRepository(private val context: Context) {
      * 한 단어만 넣으면 그 단어가 들어간 숙어를 모두 보여 준다(take → take care, take off …).
      */
     fun searchIdioms(query: String, limit: Int = 50): List<IdiomHit> {
+        if (Script.isKorean(query)) return searchKoIdioms(query, limit)
         val words = query.split(Regex("\\s+")).map { Idioms.clean(it) }.filter { it.isNotEmpty() }
         if (words.isEmpty() || Script.isKorean(query)) return emptyList()
         val q = words.map { alts(it) }
@@ -323,9 +327,60 @@ class DictionaryRepository(private val context: Context) {
             .map { (r, _) -> IdiomHit(r.phrase, firstMeaning(r.id)) }
     }
 
+    private data class KoIdiom(val id: Long, val phrase: String, val key: String)
+
+    /** 한국어 숙어는 수가 적어 한 번 읽어 두고 메모리에서 찾는다. */
+    private val koIdioms: List<KoIdiom> by lazy {
+        runCatching {
+            db.rawQuery("SELECT word_id, phrase, key FROM ko_idioms", null).use { c ->
+                buildList { while (c.moveToNext()) add(KoIdiom(c.getLong(0), c.getString(1), c.getString(2))) }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun firstEnMeaning(wordId: Long): String =
+        db.rawQuery(
+            "SELECT en FROM ko_senses WHERE word_id = ? ORDER BY (src LIKE 'mt%'), rank LIMIT 1", arrayOf(wordId.toString()),
+        ).use { c -> if (c.moveToFirst()) c.getString(0) else "" }
+
+    /**
+     * 한국어 숙어 찾기. 띄어쓰기는 무시한다.
+     *  - 숙어 안에 검색어가 들어 있으면(시치미 → 시치미를 떼다)
+     *  - 검색어가 활용된 숙어이면(발이 넓어서 → 발이 넓다, 시치미를 뗐다 → 시치미를 떼다)
+     */
+    fun searchKoIdioms(query: String, limit: Int = 50): List<IdiomHit> {
+        val q = query.replace(" ", "").trim()
+        if (q.isEmpty()) return emptyList()
+        return koIdioms.mapNotNull { k ->
+            val stem = k.key.removeSuffix("다")
+            val score = when {
+                k.key == q -> 0
+                stem.length >= 2 && q.startsWith(stem) -> 1
+                k.key.contains(q) -> 2
+                stem.length >= 4 && q.startsWith(stem.dropLast(1)) -> 3
+                else -> return@mapNotNull null
+            }
+            k to score
+        }.sortedWith(compareBy({ it.second }, { it.first.key.length }, { it.first.phrase }))
+            .take(limit)
+            .map { (k, _) -> IdiomHit(k.phrase, firstEnMeaning(k.id)) }
+    }
+
+    /** 한국어 단어 화면용: 이 단어(뒤에 조사가 붙은 것 포함)가 들어간 숙어. 눈 → 눈이 높다, 눈에 띄다 */
+    fun koIdiomsWith(word: String, limit: Int = 60): List<IdiomHit> {
+        val w = word.trim()
+        if (w.isEmpty() || ' ' in w) return emptyList()
+        return koIdioms.filter { k ->
+            k.phrase.split(' ').any { t -> t == w || (t.startsWith(w) && t.substring(w.length) in KO_PARTICLES) }
+        }.sortedWith(compareBy({ it.phrase.length }, { it.phrase }))
+            .take(limit)
+            .map { IdiomHit(it.phrase, firstEnMeaning(it.id)) }
+    }
+
     /** 단어 화면용: 이 단어가 들어간 숙어(단어 자신은 빼고). */
     fun idiomsWith(word: String, limit: Int = 60): List<IdiomHit> {
         if (' ' in word.trim()) return emptyList()
+        if (Script.isKorean(word)) return koIdiomsWith(word, limit)
         val a = alts(word)
         return idiomsContaining(a)
             .filter { r -> r.tokens.any { it in a } }
@@ -352,6 +407,10 @@ class DictionaryRepository(private val context: Context) {
         }
 
     companion object {
+        private val KO_PARTICLES = setOf(
+            "이", "가", "을", "를", "은", "는", "에", "에서", "에게", "의", "도", "만", "으로", "로", "와", "과",
+            "이나", "나", "보다", "처럼", "까지", "부터", "이랑", "랑", "하고",
+        )
         private val IDIOM_STOP = setOf("a", "an", "the", "to", "of", "in", "on", "at", "for", "with", "by", "up", "out",
             "one's", "someone", "something", "it", "and", "my", "your", "his", "her", "our", "their")
 

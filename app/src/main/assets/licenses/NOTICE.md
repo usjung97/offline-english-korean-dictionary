@@ -16,6 +16,7 @@
 | Kengdic | Joe Speigle 외, https://github.com/garfieldnate/kengdic | MPL 2.0 (Kengdic에서 온 항목의 원본은 위 주소에서 받을 수 있음) |
 | WordNet 3.0 | Princeton University | WordNet License (전문: `app/src/main/assets/licenses/wordnet.txt`) |
 | 자동 번역 뜻 | WordNet 뜻풀이를 M2M100 1.2B(Meta, MIT)로 번역 | WordNet License + CC BY-SA 4.0 |
+| 숙어 (영어 약 3만, 한국어 약 400) | 영어 Wiktionary의 숙어·구동사·속담과 그 뜻풀이(일부 M2M100 번역), 한국어 Wiktionary의 관용구·속담 | CC BY-SA 3.0 / 4.0 |
 | Tatoeba 예문 | Tatoeba 기여자, https://tatoeba.org | CC BY 2.0 FR |
 | CMUdict (발음기호, 음성 합성용 발음 표) | Carnegie Mellon University | BSD-2-Clause (전문: `assets/licenses/cmudict.txt`) |
 

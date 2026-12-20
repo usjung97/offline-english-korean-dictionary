@@ -7,6 +7,7 @@
   - 두 단어 이상이고, 명사가 아닌 뜻(동사구·부사구·전치사구·관용구·속담 등)이 있는 표제어.
     품사 표시가 없는 뜻(한국어 Wiktionary)은 명사 뜻이 하나도 없을 때만 숙어로 본다(look after).
     (look up, give up, look forward to, by the way, make up one's mind)
+  - Wiktionary에서 숙어로 뽑아 넣은 표제어(tools/add_idiom_entries.py가 넣은 뜻이 있는 것)
   - 명사구 중에서는 사람이 만든 뜻(Wiktionary)이 있고 of/the/a 같은 기능어가 들어간 것
     (piece of cake). ice cream 같은 복합 명사는 숙어로 보지 않는다.
 
@@ -44,8 +45,8 @@ def main() -> None:
     rows = con.execute(
         """SELECT w.id, w.word,
                   MAX(s.pos NOT IN ('n', '')) OR (MAX(s.pos = '') AND NOT MAX(s.pos = 'n')) AS non_noun,
-                  MAX(s.src IN ('wikt', 'kowikt')) AS human,
-                  MAX(s.pos IN ('phrase', 'proverb')) AS phrase
+                  MAX(s.src IN ('wikt', 'kowikt', 'wikt-idiom')) AS human,
+                  MAX(s.pos IN ('phrase', 'proverb', 'prep_phrase') OR s.src IN ('wikt-idiom', 'mt-idiom')) AS phrase
            FROM en_words w JOIN en_senses s ON s.word_id = w.id
            WHERE w.word LIKE '% %'
            GROUP BY w.id"""

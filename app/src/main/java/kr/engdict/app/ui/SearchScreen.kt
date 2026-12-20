@@ -61,7 +61,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kr.engdict.app.AppViewModel
 import kr.engdict.app.data.IdiomHit
-import kr.engdict.app.data.Script
 
 /** 검색어를 넣는 방법. 사용해 보고 마음에 드는 방법을 고르면 다음에도 그 방법으로 열린다. */
 enum class InputMethod(val label: String) {
@@ -219,10 +218,10 @@ fun SearchScreen(vm: AppViewModel, onOpenWord: (String) -> Unit, onAbout: () -> 
             InputMethod.Voice -> VoicePanel(onListen = ::listen)
         }
 
-        if (text.isNotBlank() && !Script.isKorean(text)) {
+        if (text.isNotBlank()) {
             ResultKindRow(showIdioms, Modifier.padding(top = 8.dp)) { showIdioms = it }
         }
-        if (showIdioms && text.isNotBlank() && !Script.isKorean(text)) {
+        if (showIdioms && text.isNotBlank()) {
             LazyColumn(Modifier.fillMaxSize()) {
                 if (idioms.isEmpty()) {
                     item {
