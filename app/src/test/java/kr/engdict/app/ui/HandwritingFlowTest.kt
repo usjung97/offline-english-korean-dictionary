@@ -50,7 +50,7 @@ class HandwritingFlowTest {
         val vm = AppViewModel(ApplicationProvider.getApplicationContext())
         rule.setContent {
             MaterialTheme(colorScheme = lightColorScheme()) {
-                SearchScreen(vm = vm, onOpenWord = { opened = it }, onAbout = {}, engineOverride = engine)
+                SearchScreen(vm = vm, onOpenWord = { opened = it }, engineOverride = engine)
             }
         }
         rule.waitForIdle()

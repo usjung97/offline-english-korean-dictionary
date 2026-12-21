@@ -34,6 +34,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kr.engdict.app.BuildConfig
+import kr.engdict.app.data.AppSettings
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 
 private val SOURCES = listOf(
     "영어 Wiktionary · 한국어 Wiktionary" to "영한·한영 뜻, 발음기호, 예문. kaikki.org(Wiktextract) 추출본. Wiktionary 기여자. CC BY-SA 3.0/4.0.",
@@ -60,6 +64,7 @@ private val LICENSE_FILES = listOf(
     "WordNet License" to "licenses/wordnet.txt",
     "CMUdict License (BSD-2-Clause)" to "licenses/cmudict.txt",
     "Creative Commons · MPL (사전 데이터)" to "licenses/data-licenses.txt",
+    "SIL Open Font License 1.1 (Caveat 글꼴)" to "licenses/ofl-caveat.txt",
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -78,6 +83,8 @@ fun AboutScreen(onDataPack: () -> Unit = {}, modifier: Modifier = Modifier) {
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            SettingsSection()
+            HorizontalDivider()
             Text("앱 정보 · 사전 출처", style = MaterialTheme.typography.titleMedium)
             Text("영어 단어사전 ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleLarge)
             val data = remember { kr.engdict.app.data.DataPack.installed(context) }
@@ -131,5 +138,37 @@ fun AboutScreen(onDataPack: () -> Unit = {}, modifier: Modifier = Modifier) {
                 }
             },
         )
+    }
+}
+
+/** 고를 수 있는 설정들. 고르면 바로 적용되고 저장된다. */
+@Composable
+private fun SettingsSection() {
+    val context = LocalContext.current
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SettingChoice("첫 화면", "앱을 열면 처음 보이는 화면이에요. 뒤로가기를 누르면 이 화면으로 돌아와요.",
+            AppSettings.StartScreen.entries, AppSettings.startScreen, { it.label }) { AppSettings.setStartScreen(context, it) }
+        SettingChoice("손글씨 읽는 시간", "손을 멈춘 뒤 글자를 읽기까지 기다리는 시간이에요. 천천히 쓰면 '느리게'를 고르세요.",
+            AppSettings.HandwritingWait.entries, AppSettings.handwritingWait, { it.label }) { AppSettings.setHandwritingWait(context, it) }
+        SettingChoice("화면 밝기", null,
+            AppSettings.Theme.entries, AppSettings.theme, { it.label }) { AppSettings.setTheme(context, it) }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun <T> SettingChoice(title: String, help: String?, all: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        if (help != null) Text(help, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            all.forEachIndexed { i, v ->
+                SegmentedButton(
+                    selected = v == selected,
+                    onClick = { onSelect(v) },
+                    shape = SegmentedButtonDefaults.itemShape(i, all.size),
+                ) { Text(label(v), maxLines = 1) }
+            }
+        }
     }
 }

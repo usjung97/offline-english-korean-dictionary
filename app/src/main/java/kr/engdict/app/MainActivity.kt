@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kr.engdict.app.data.AppSettings
 import kr.engdict.app.data.DataPack
 import kr.engdict.app.ui.AboutScreen
 import kr.engdict.app.ui.AppUpdateNotice
@@ -55,6 +56,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         // 지난번에 받아 둔 새 사전 데이터가 있으면 사전을 열기 전에 바꿔 넣는다.
         runCatching { DataPack.prepare(this) }
+        AppSettings.load(this)
         setContent { AppTheme { Root() } }
     }
 }
@@ -81,8 +83,9 @@ private fun Root() {
 
 @Composable
 private fun App(vm: AppViewModel = viewModel()) {
-    // 앱을 열면 카메라로 바로 찾는다.
-    var tab by rememberSaveable { mutableStateOf(Tab.Camera) }
+    // 앱을 열면 설정에서 고른 첫 화면(기본: 카메라)이 나온다. 뒤로가기도 이 화면으로 돌아온다.
+    val home = if (AppSettings.startScreen == AppSettings.StartScreen.Search) Tab.Search else Tab.Camera
+    var tab by rememberSaveable { mutableStateOf(home) }
     // 단어 상세 화면 스택(유의어를 눌러 이동해도 뒤로가기로 돌아올 수 있게).
     val wordStack = remember { mutableStateListOf<String>() }
     val openWord: (String) -> Unit = { wordStack.add(it) }
@@ -91,12 +94,12 @@ private fun App(vm: AppViewModel = viewModel()) {
 
     BackHandler(enabled = wordStack.isNotEmpty()) { wordStack.removeAt(wordStack.lastIndex) }
     BackHandler(enabled = showData && wordStack.isEmpty()) { showData = false }
-    // 검색·단어장·퀴즈·설정에서 뒤로가기 → 카메라로
-    BackHandler(enabled = !showData && wordStack.isEmpty() && tab != Tab.Camera) { tab = Tab.Camera }
-    // 카메라에서 뒤로가기 → 한 번 더 누르면 종료
+    // 첫 화면이 아닌 탭에서 뒤로가기 → 첫 화면으로
+    BackHandler(enabled = !showData && wordStack.isEmpty() && tab != home) { tab = home }
+    // 첫 화면에서 뒤로가기 → 한 번 더 누르면 종료
     val context = LocalContext.current
     var lastBack by remember { mutableLongStateOf(0L) }
-    BackHandler(enabled = !showData && wordStack.isEmpty() && tab == Tab.Camera) {
+    BackHandler(enabled = !showData && wordStack.isEmpty() && tab == home) {
         val now = SystemClock.elapsedRealtime()
         if (now - lastBack < 2000) {
             (context as? Activity)?.finish()
@@ -140,7 +143,7 @@ private fun App(vm: AppViewModel = viewModel()) {
     ) { padding ->
         val m = Modifier.padding(padding)
         when (tab) {
-            Tab.Search -> SearchScreen(vm, openWord, onAbout = { tab = Tab.Settings }, modifier = m)
+            Tab.Search -> SearchScreen(vm, openWord, modifier = m)
             Tab.Camera -> CameraScreen(vm, openWord, m)
             Tab.Wordbook -> WordbookScreen(vm, openWord, m)
             Tab.Quiz -> QuizScreen(vm, m)
@@ -151,7 +154,11 @@ private fun App(vm: AppViewModel = viewModel()) {
 
 @Composable
 private fun AppTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+    val dark = when (AppSettings.theme) {
+        AppSettings.Theme.System -> isSystemInDarkTheme()
+        AppSettings.Theme.Light -> false
+        AppSettings.Theme.Dark -> true
+    }
     val context = LocalContext.current
     val colors = when {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->

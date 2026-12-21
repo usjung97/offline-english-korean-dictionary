@@ -8,6 +8,9 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import kr.engdict.app.AppViewModel
@@ -23,7 +26,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.SQLiteMode
 import java.io.File
 
-/** 검색 화면의 입력 방법(키보드·한 글자씩·단어 쓰기·말하기) 배치를 이미지로 저장해 확인한다. */
+/** 검색 화면의 입력 방법(한 글자씩·단어 쓰기·말하기, 검색창은 키보드) 배치를 이미지로 저장해 확인한다. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w393dp-h852dp-xxhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -43,7 +46,7 @@ class SearchInputScreenshotTest {
         val vm = AppViewModel(ApplicationProvider.getApplicationContext())
         rule.setContent {
             MaterialTheme(colorScheme = lightColorScheme()) {
-                SearchScreen(vm = vm, onOpenWord = {}, onAbout = {})
+                SearchScreen(vm = vm, onOpenWord = {})
             }
         }
         rule.waitForIdle()
@@ -58,9 +61,26 @@ class SearchInputScreenshotTest {
         save(bmp, name)
     }
 
-    @Test fun keyboard() = shoot("search_keyboard", InputMethod.Keyboard)
-    @Test fun suggestionsWithScrollbar() = shoot("search_suggestions", InputMethod.Keyboard, "app")
+    @Test fun suggestionsWithScrollbar() = shoot("search_suggestions", InputMethod.OneChar, "app")
     @Test fun oneChar() = shoot("search_one_char", InputMethod.OneChar)
+
+    /** 예상 단어 "크게 보기"를 열었다가 돌아오면 손글씨 칸과 검색어가 그대로다. */
+    @Test fun bigSuggestionListOpensAndCloses() {
+        shoot("search_one_char_typed", InputMethod.OneChar, "app")
+        rule.onNodeWithTag("bigListOpen").performClick()
+        rule.waitForIdle()
+        Thread.sleep(800)
+        rule.waitForIdle()
+        val view = rule.activity.window.decorView
+        val bmp = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(android.graphics.Canvas(bmp))
+        save(bmp, "search_big_list")
+        rule.onNodeWithTag("hwbox0").assertDoesNotExist()
+        rule.onNodeWithTag("bigListClose").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("hwbox0").assertExists()
+        rule.onNodeWithTag("query").assert(hasText("app"))
+    }
     @Test fun word() = shoot("search_word", InputMethod.Word)
     @Test fun voice() = shoot("search_voice", InputMethod.Voice)
 

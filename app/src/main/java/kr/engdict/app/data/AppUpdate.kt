@@ -8,6 +8,7 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import kr.engdict.app.BuildConfig
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -56,8 +57,19 @@ object AppUpdate {
         return best
     }
 
-    /** 릴리스 목록에서 앱 릴리스 중 버전이 가장 높은 것. */
-    fun pick(releases: JSONArray): Release? {
+    /**
+     * 이 휴대폰에 맞는 APK 이름 표시: 64비트 ARM이면 "arm64", 아니면 "arm32".
+     * 릴리스에는 engdict-v4.0-arm64.apk, engdict-v4.0-arm32.apk처럼 올린다.
+     */
+    fun abiTag(): String = if (android.os.Build.SUPPORTED_64_BIT_ABIS.contains("arm64-v8a")) "arm64" else "arm32"
+
+    private val ABI_TAGS = listOf("arm64", "arm32")
+
+    /**
+     * 릴리스 목록에서 앱 릴리스 중 버전이 가장 높은 것.
+     * 한 릴리스에 CPU별 APK가 있으면 [abi]에 맞는 것을, 없으면 이름에 CPU 표시가 없는 APK(모든 CPU용)를 고른다.
+     */
+    fun pick(releases: JSONArray, abi: String = abiTag()): Release? {
         var best: Release? = null
         for (i in 0 until releases.length()) {
             val r = releases.getJSONObject(i)
@@ -65,14 +77,19 @@ object AppUpdate {
             val tag = r.optString("tag_name")
             val m = Regex("""v(\d+(?:\.\d+)*)""").matchEntire(tag) ?: continue
             val assets = r.optJSONArray("assets") ?: continue
+            var exact: JSONObject? = null
+            var universal: JSONObject? = null
             for (j in 0 until assets.length()) {
                 val a = assets.getJSONObject(j)
-                val name = a.optString("name")
+                val name = a.optString("name").lowercase()
                 if (!name.endsWith(".apk")) continue
-                val found = Release(m.groupValues[1], a.getString("browser_download_url"), a.optLong("size"), name, r.optString("body"))
-                if (best == null || DataPack.compareVersions(found.version, best.version) > 0) best = found
-                break
+                val tag = ABI_TAGS.firstOrNull { name.endsWith("-$it.apk") }
+                if (tag == abi && exact == null) exact = a
+                if (tag == null && universal == null) universal = a
             }
+            val a = exact ?: universal ?: continue
+            val found = Release(m.groupValues[1], a.getString("browser_download_url"), a.optLong("size"), a.optString("name"), r.optString("body"))
+            if (best == null || DataPack.compareVersions(found.version, best.version) > 0) best = found
         }
         return best
     }

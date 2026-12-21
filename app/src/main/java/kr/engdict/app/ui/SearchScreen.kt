@@ -24,6 +24,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.foundation.layout.Box
+import androidx.activity.compose.BackHandler
+import kr.engdict.app.data.AppSettings
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
@@ -72,24 +77,30 @@ import kotlinx.coroutines.launch
 import kr.engdict.app.AppViewModel
 import kr.engdict.app.data.IdiomHit
 
-/** 검색어를 넣는 방법. 사용해 보고 마음에 드는 방법을 고르면 다음에도 그 방법으로 열린다. */
+/**
+ * 손글씨·말하기 입력 방법. 마지막으로 고른 방법으로 다음에도 열린다.
+ * 키보드는 따로 고르지 않고, 어느 방법에서든 위의 검색창을 누르면 나온다.
+ */
 enum class InputMethod(val label: String) {
-    Keyboard("키보드"), OneChar("한 글자씩"), Word("단어 쓰기"), Voice("말하기")
+    OneChar("한 글자씩"), Word("단어 쓰기"), Voice("말하기")
 }
 
 private const val SEARCH_PREFS = "search"
 private const val KEY_INPUT = "input_method"
 private const val KEY_ENGINE = "handwriting_engine"
 
-/** 손글씨를 멈춘 뒤 자동으로 인식하기까지 기다리는 시간. 한글은 획이 많아 넉넉히 둔다. */
+/** 손글씨를 멈춘 뒤 자동으로 인식하기까지 기다리는 기본 시간. 한글은 획이 많아 넉넉히 둔다. 설정에서 늘이거나 줄인다. */
 private const val CHAR_IDLE_MS = 1100L
 private const val WORD_IDLE_MS = 1400L
+
+/** 예상 단어: 검색 화면 아래 목록과 "크게 보기" 목록에 보이는 최대 개수. */
+private const val SUGGESTION_LIMIT = 50
+private const val SUGGESTION_LIMIT_BIG = 300
 
 @Composable
 fun SearchScreen(
     vm: AppViewModel,
     onOpenWord: (String) -> Unit,
-    onAbout: () -> Unit,
     modifier: Modifier = Modifier,
     /** 테스트에서 가짜 인식기를 넣을 때만 쓴다. */
     engineOverride: HandwritingEngine? = null,
@@ -97,7 +108,7 @@ fun SearchScreen(
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(SEARCH_PREFS, Context.MODE_PRIVATE) }
     var method by rememberSaveable {
-        mutableStateOf(runCatching { InputMethod.valueOf(prefs.getString(KEY_INPUT, null)!!) }.getOrDefault(InputMethod.Keyboard))
+        mutableStateOf(runCatching { InputMethod.valueOf(prefs.getString(KEY_INPUT, null)!!) }.getOrDefault(InputMethod.OneChar))
     }
     var text by rememberSaveable { mutableStateOf("") }
     var suggestions by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -207,12 +218,12 @@ fun SearchScreen(
     // 손을 멈추면 자동으로 인식한다. 쓰는 도중(손가락이 닿아 있는 동안)에는 기다린다.
     LaunchedEffect(boxes[0].version, boxes[1].version, method) {
         if (method != InputMethod.OneChar) return@LaunchedEffect
-        delay(CHAR_IDLE_MS)
+        delay((CHAR_IDLE_MS * AppSettings.handwritingWait.factor).toLong())
         for (i in boxes.indices) if (boxes[i].current.isEmpty()) commitBox(i)
     }
     LaunchedEffect(wordInk.version, method) {
         if (method != InputMethod.Word || wordInk.isEmpty) return@LaunchedEffect
-        delay(WORD_IDLE_MS)
+        delay((WORD_IDLE_MS * AppSettings.handwritingWait.factor).toLong())
         if (wordInk.current.isEmpty()) commitWord()
     }
 
@@ -222,7 +233,7 @@ fun SearchScreen(
     LaunchedEffect(text) {
         if (text.trim().contains(' ')) showIdioms = true
         delay(120) // 타이핑 중 과도한 조회 방지
-        suggestions = vm.suggestions(text, limit = 50)
+        suggestions = vm.suggestions(text, limit = SUGGESTION_LIMIT)
     }
     LaunchedEffect(text, showIdioms) {
         idioms = if (showIdioms && text.isNotBlank()) { delay(150); vm.searchIdioms(text) } else emptyList()
@@ -248,14 +259,23 @@ fun SearchScreen(
         }
     }
 
+    // 예상 단어 "크게 보기": 손글씨 칸을 잠시 가리고 목록만 크게 보여 준다. 돌아가면 쓰던 그대로다.
+    var bigList by rememberSaveable { mutableStateOf(false) }
+    if (bigList && text.isNotBlank()) {
+        var all by remember { mutableStateOf(suggestions) }
+        LaunchedEffect(text) { all = vm.suggestions(text, limit = SUGGESTION_LIMIT_BIG) }
+        BackHandler { bigList = false }
+        BigSuggestionList(prefix = text, words = all, onOpenWord = onOpenWord, onClose = { bigList = false }, modifier = modifier)
+        return
+    }
+
     Column(modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
         OutlinedTextField(
             value = text,
             onValueChange = { text = it },
             modifier = Modifier.fillMaxWidth().testTag("query"),
             singleLine = true,
-            // 손글씨·말하기 모드에서는 화면 키보드가 손글씨 칸을 가리지 않도록 직접 입력을 막는다.
-            readOnly = method != InputMethod.Keyboard,
+            // 누르면 어느 입력 방법에서든 화면 키보드가 나온다. 손글씨 칸에 쓰기 시작하면 키보드는 내려간다.
             // 안내 문구가 두 줄로 넘어가면 글자를 넣을 때 칸 높이가 바뀌어 화면이 움직이므로 한 줄로 둔다.
             placeholder = { Text("여기에 입력", maxLines = 1) },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
@@ -268,20 +288,10 @@ fun SearchScreen(
         InputMethodRow(method, Modifier.padding(top = 6.dp)) {
             method = it
             prefs.edit().putString(KEY_INPUT, it.name).apply()
-            if (it != InputMethod.Keyboard) focus.clearFocus()
+            focus.clearFocus()
         }
 
         when (method) {
-            InputMethod.Keyboard -> if (text.isBlank()) {
-                Text(
-                    "영어 단어를 입력하면 한국어 뜻을, 한글 단어를 입력하면 영어 뜻을 보여 줘요.\n" +
-                        "카메라 탭에서 책이나 간판의 단어를 비추면 바로 찾아 줘요. 인터넷 없이도 동작합니다.",
-                    modifier = Modifier.padding(top = 16.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                TextButton(onClick = onAbout, modifier = Modifier.padding(top = 8.dp)) { Text("앱 정보 · 사전 출처") }
-            }
             InputMethod.OneChar, InputMethod.Word -> {
                 EngineRow(engineKind, Modifier.padding(top = 4.dp)) {
                     engineKind = it
@@ -304,7 +314,11 @@ fun SearchScreen(
                         activeBox = activeBox,
                         recognizing = recognizing,
                         message = hwMessage,
+                        candidates = candidates,
+                        current = lastCommit,
+                        onPick = { c -> text = CandidateText.replaceLast(text, lastCommit, c); lastCommit = c },
                         onStart = { i ->
+                            focus.clearFocus()
                             hwMessage = null
                             if (i != activeBox) { commitBox(activeBox); activeBox = i }
                         },
@@ -325,6 +339,10 @@ fun SearchScreen(
                         ink = wordInk,
                         recognizing = recognizing,
                         message = hwMessage,
+                        candidates = candidates,
+                        current = lastCommit,
+                        onPick = { c -> text = CandidateText.replaceLast(text, lastCommit, c); lastCommit = c },
+                        onStart = { focus.clearFocus(); hwMessage = null },
                         onClear = { wordInk.clear(); hwMessage = null },
                         onRecognize = { commitWord() },
                         onSearch = {
@@ -334,12 +352,6 @@ fun SearchScreen(
                             }
                         },
                     )
-                }
-                if (candidates.size > 1) {
-                    CandidateRow(candidates, lastCommit, Modifier.padding(top = 2.dp)) { c ->
-                        text = CandidateText.replaceLast(text, lastCommit, c)
-                        lastCommit = c
-                    }
                 }
             }
             InputMethod.Voice -> VoicePanel(onListen = ::listen)
@@ -366,6 +378,19 @@ fun SearchScreen(
                 }
             }
             return@Column
+        }
+        if (suggestions.isNotEmpty() && text.isNotBlank()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text(
+                    "예상 단어",
+                    Modifier.weight(1f).padding(start = 4.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TextButton(onClick = { focus.clearFocus(); bigList = true }, modifier = Modifier.height(36.dp).testTag("bigListOpen")) {
+                    Icon(Icons.Filled.OpenInFull, null, Modifier.size(16.dp)); Text(" 크게 보기")
+                }
+            }
         }
         val listState = rememberLazyListState()
         LaunchedEffect(suggestions) { listState.scrollToItem(0) }
@@ -424,6 +449,9 @@ internal fun OneCharPad(
     activeBox: Int,
     recognizing: Boolean,
     message: String?,
+    candidates: List<String>,
+    current: String,
+    onPick: (String) -> Unit,
     onStart: (Int) -> Unit,
     onBackspace: () -> Unit,
     onSpace: () -> Unit,
@@ -436,23 +464,14 @@ internal fun OneCharPad(
                     ink = ink,
                     guide = "${i + 1}",
                     active = i == activeBox,
+                    sample = ONE_CHAR_SAMPLES[i % ONE_CHAR_SAMPLES.size],
                     // 한글은 받침까지 쓰도록 세로로 조금 길게 둔다(가로:세로 = 4:5).
                     modifier = Modifier.weight(1f).aspectRatio(0.8f).testTag("hwbox$i"),
                     onStrokeStart = { onStart(i) },
                 )
             }
         }
-        Text(
-            when {
-                recognizing -> "읽는 중…"
-                message != null -> message
-                else -> "한 칸에 한 글자씩. 손을 멈추거나 옆 칸에 쓰면 입력돼요."
-            },
-            Modifier.fillMaxWidth().padding(top = 4.dp),
-            style = MaterialTheme.typography.bodySmall,
-            color = if (message != null && !recognizing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
+        PadStatus(recognizing, message, candidates, current, onPick, "한 칸에 한 글자씩. 손을 멈추거나 옆 칸에 쓰면 입력돼요.")
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val pad = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)
             OutlinedButton(onClick = onBackspace, Modifier.weight(1f).height(44.dp), contentPadding = pad) {
@@ -469,6 +488,10 @@ internal fun WordPad(
     ink: Ink,
     recognizing: Boolean,
     message: String?,
+    candidates: List<String>,
+    current: String,
+    onPick: (String) -> Unit,
+    onStart: () -> Unit,
     onClear: () -> Unit,
     onRecognize: () -> Unit,
     onSearch: () -> Unit,
@@ -476,21 +499,13 @@ internal fun WordPad(
     Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
         HandwritingBox(
             ink = ink,
-            guide = "여기에 단어를 통째로 쓰세요",
+            guide = "단어를 통째로 쓰세요",
             active = true,
             modifier = Modifier.fillMaxWidth().height(160.dp).testTag("hwword"),
+            sample = WORD_SAMPLE,
+            onStrokeStart = onStart,
         )
-        Text(
-            when {
-                recognizing -> "읽는 중…"
-                message != null -> message
-                else -> "손을 멈추면 자동으로 읽어요. 크게, 한 줄로 쓰세요."
-            },
-            Modifier.fillMaxWidth().padding(top = 4.dp),
-            style = MaterialTheme.typography.bodySmall,
-            color = if (message != null && !recognizing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
+        PadStatus(recognizing, message, candidates, current, onPick, "손을 멈추면 자동으로 읽어요. 크게, 한 줄로 쓰세요.")
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onClear, Modifier.weight(1f).height(44.dp)) { Text("다시 쓰기") }
             FilledTonalButton(onClick = onRecognize, Modifier.weight(1f).height(44.dp)) { Text("읽기") }
@@ -579,17 +594,89 @@ internal fun ModelDownloadCard(
     }
 }
 
-/** 인식 후보. 첫 후보가 틀렸을 때 눌러서 바꾼다. */
+/** 손글씨 칸의 흐린 예시 글자(왼쪽 칸, 오른쪽 칸)와 단어 쓰기 칸의 예시 단어. */
+private val ONE_CHAR_SAMPLES = listOf("a", "b")
+private const val WORD_SAMPLE = "apple"
+
+/**
+ * 손글씨 칸 바로 아래 한 줄: 읽는 중 / 안내·오류 / 인식 후보.
+ * 후보가 있으면 안내 문구 대신 후보 글자만 보여 준다(누르면 마지막 글자를 바꾼다). 높이를 고정해 화면이 흔들리지 않게 한다.
+ */
+@Composable
+internal fun PadStatus(
+    recognizing: Boolean,
+    message: String?,
+    candidates: List<String>,
+    current: String,
+    onPick: (String) -> Unit,
+    hint: String,
+) {
+    Box(Modifier.fillMaxWidth().height(40.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+        when {
+            recognizing || message != null || candidates.size < 2 -> Text(
+                when {
+                    recognizing -> "읽는 중…"
+                    message != null -> message
+                    else -> hint
+                },
+                Modifier.fillMaxWidth(),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (message != null && !recognizing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+            )
+            else -> CandidateRow(candidates, current, onPick = onPick)
+        }
+    }
+}
+
+/** 인식 후보. 첫 후보가 틀렸을 때 눌러서 바꾼다. "다른 후보" 같은 설명 없이 글자만 보여 준다. */
 @Composable
 internal fun CandidateRow(candidates: List<String>, current: String, modifier: Modifier = Modifier, onPick: (String) -> Unit) {
     Row(
-        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("candidates"),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, androidx.compose.ui.Alignment.CenterHorizontally),
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
     ) {
-        Text("다른 후보", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         candidates.forEach { c ->
             FilterChip(selected = c == current, onClick = { onPick(c) }, label = { Text(c, maxLines = 1) })
+        }
+    }
+}
+
+/** 예상 단어를 화면 가득 크게 보여 준다. 찾는 단어가 없으면 "돌아가기"나 뒤로가기로 쓰던 화면으로 돌아간다. */
+@Composable
+internal fun BigSuggestionList(
+    prefix: String,
+    words: List<String>,
+    onOpenWord: (String) -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            IconButton(onClick = onClose, modifier = Modifier.testTag("bigListClose")) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "돌아가기")
+            }
+            Text(
+                "‘${prefix.trim()}’(으)로 시작하는 단어 ${words.size}${if (words.size >= SUGGESTION_LIMIT_BIG) "+" else ""}개",
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+            )
+        }
+        val state = rememberLazyListState()
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().verticalScrollbar(state), state = state) {
+            items(words) { w ->
+                Text(
+                    w,
+                    Modifier.fillMaxWidth().clickable { onOpenWord(w) }.padding(vertical = 14.dp, horizontal = 12.dp),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                HorizontalDivider()
+            }
+        }
+        OutlinedButton(onClick = onClose, modifier = Modifier.fillMaxWidth().height(52.dp).padding(top = 6.dp)) {
+            Text("찾는 단어가 없어요 · 돌아가기")
         }
     }
 }

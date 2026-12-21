@@ -12,8 +12,8 @@ android {
         applicationId = "kr.engdict.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 14
-        versionName = "3.31"
+        versionCode = 15
+        versionName = "4.0"
     }
 
     // 배포용 서명 키. 지금까지 배포한 모든 APK를 서명한 키로, 이 키가 바뀌면 설치된 앱을 업데이트할 수 없다.
@@ -36,9 +36,21 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName("engdict")
-            // 실제 스마트폰은 ARM. x86용 OCR 라이브러리(각 11MB)를 빼서 APK를 줄인다.
-            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         }
+    }
+    // 휴대폰 CPU(64비트 / 32비트 ARM)마다 APK를 따로 만든다. 한 휴대폰에는 한쪽 라이브러리만 필요하므로 APK가 거의 반으로 준다.
+    // 실제 스마트폰은 ARM이라 x86은 만들지 않는다. 앱 안 업데이트는 휴대폰에 맞는 파일을 골라 받는다(AppUpdate.abiTag).
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = false
+        }
+    }
+    packaging {
+        // 네이티브 라이브러리(.so)를 APK 안에서 압축한다. 받는 크기가 절반 이하로 줄고, 설치할 때 풀린다.
+        jniLibs { useLegacyPackaging = true }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

@@ -1,5 +1,11 @@
 package kr.engdict.app.ui
 
+import kr.engdict.app.R
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.BoxWithConstraints
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -75,6 +81,8 @@ fun HandwritingBox(
     guide: String,
     active: Boolean,
     modifier: Modifier = Modifier,
+    /** 손으로 쓴 것 같은 흐린 예시 글자(워터마크). 한 획이라도 쓰기 시작하면 사라진다. */
+    sample: String? = null,
     onStrokeStart: () -> Unit = {},
 ) {
     val outline = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
@@ -107,7 +115,31 @@ fun HandwritingBox(
         contentAlignment = Alignment.Center,
     ) {
         if (ink.isEmpty) {
-            Text(guide, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            if (sample != null) {
+                BoxWithConstraints(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
+                    // 칸 높이에 맞추되, 긴 예시(단어)는 칸 너비를 넘지 않게 줄인다. Caveat 글자 폭은 대략 글자 크기의 0.45배.
+                    val byHeight = maxHeight * if (sample.length == 1) 0.62f else 0.55f
+                    val byWidth = maxWidth * 0.85f / (sample.length * 0.45f)
+                    val size = with(LocalDensity.current) { minOf(byHeight, byWidth).toSp() }
+                    Text(
+                        sample,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.13f),
+                        fontFamily = HandwritingGuideFont,
+                        fontSize = size,
+                        lineHeight = size,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+                Text(
+                    guide,
+                    Modifier.align(Alignment.TopStart).padding(horizontal = 10.dp, vertical = 6.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            } else {
+                Text(guide, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            }
         }
         Canvas(Modifier.matchParentSize()) {
             val width = max(6f, size.minDimension / 28f)
@@ -127,6 +159,9 @@ fun HandwritingBox(
         }
     }
 }
+
+/** 손글씨 칸의 흐린 예시 글자에 쓰는 손글씨 느낌의 글꼴(Caveat, OFL. 영문만 넣어 두었다). */
+private val HandwritingGuideFont = FontFamily(Font(R.font.handwriting_guide))
 
 object HandwritingImage {
     /**
