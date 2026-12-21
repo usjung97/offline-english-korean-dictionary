@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 안드로이드 12 이상: Google 백업과 새 휴대폰으로 옮기기.
+     단어장과 설정만 넣는다. 사전 데이터(약 330MB)와 손글씨 모델은 다시 받으면 되고,
+     넣으면 백업 한도(25MB)를 넘어 단어장 백업까지 실패한다. include를 적으면 나머지는 모두 빠진다. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="database" path="wordbook.db" />
+        <include domain="sharedpref" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="database" path="wordbook.db" />
+        <include domain="sharedpref" path="." />
+    </device-transfer>
+</data-extraction-rules>

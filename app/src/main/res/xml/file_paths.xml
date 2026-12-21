@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 사전 데이터를 다른 휴대폰에 보낼 때 만드는 임시 zip(캐시의 share 폴더)만 다른 앱에 보여 준다. -->
+<!-- 다른 앱에 보여 주는 파일: 사전 데이터를 보낼 때 만드는 임시 zip, 업데이트로 받은 APK. -->
 <paths>
     <cache-path name="share" path="share/" />
+    <!-- 앱 업데이트로 받은 APK(안드로이드 설치 화면이 읽는다) -->
+    <cache-path name="update" path="update/" />
 </paths>

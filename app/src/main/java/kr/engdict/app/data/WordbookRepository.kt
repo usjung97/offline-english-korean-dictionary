@@ -9,6 +9,12 @@ import android.database.sqlite.SQLiteOpenHelper
 class WordbookRepository(context: Context) :
     SQLiteOpenHelper(context, "wordbook.db", null, 2) {
 
+    init {
+        // 백업은 wordbook.db 파일 하나만 담는다(res/xml/data_extraction_rules.xml).
+        // WAL 모드면 최근 변경이 -wal 파일에 남아 백업에서 빠질 수 있어 끈다.
+        setWriteAheadLoggingEnabled(false)
+    }
+
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """CREATE TABLE wordbook(

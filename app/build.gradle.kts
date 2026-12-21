@@ -12,8 +12,22 @@ android {
         applicationId = "kr.engdict.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 12
-        versionName = "3.2"
+        versionCode = 13
+        versionName = "3.3"
+    }
+
+    // 배포용 서명 키. 지금까지 배포한 모든 APK를 서명한 키로, 이 키가 바뀌면 설치된 앱을 업데이트할 수 없다.
+    // 키 파일은 git에 넣지 않고 signing/engdict.keystore에 둔다(docs/signing.md).
+    val releaseKeystore = rootProject.file(
+        (project.findProperty("engdict.keystore") as String?) ?: System.getenv("ENGDICT_KEYSTORE") ?: "signing/engdict.keystore",
+    )
+    signingConfigs {
+        create("engdict") {
+            storeFile = releaseKeystore
+            storePassword = (project.findProperty("engdict.storePassword") as String?) ?: System.getenv("ENGDICT_STORE_PASSWORD") ?: "android"
+            keyAlias = (project.findProperty("engdict.keyAlias") as String?) ?: System.getenv("ENGDICT_KEY_ALIAS") ?: "androiddebugkey"
+            keyPassword = (project.findProperty("engdict.keyPassword") as String?) ?: System.getenv("ENGDICT_KEY_PASSWORD") ?: "android"
+        }
     }
 
     buildTypes {
@@ -21,8 +35,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // 직접 서명 키를 만들기 전까지는 디버그 키로 서명해 바로 설치해 볼 수 있게 한다.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("engdict")
             // 실제 스마트폰은 ARM. x86용 OCR 라이브러리(각 11MB)를 빼서 APK를 줄인다.
             ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         }
@@ -83,4 +96,14 @@ dependencies {
     testImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
     testImplementation("androidx.test:core:1.6.1")
+}
+
+// 서명 키 없이 배포용 APK를 만들면(새 키로 서명되면) 설치된 앱을 업데이트할 수 없으므로 빌드를 멈춘다.
+tasks.matching { it.name == "packageRelease" || it.name == "validateSigningRelease" }.configureEach {
+    doFirst {
+        val ks = android.signingConfigs.getByName("engdict").storeFile
+        if (ks == null || !ks.exists()) {
+            throw GradleException("배포용 서명 키가 없습니다: $ks\n보관해 둔 engdict.keystore를 signing/ 폴더에 넣어 주세요(docs/signing.md).")
+        }
+    }
 }

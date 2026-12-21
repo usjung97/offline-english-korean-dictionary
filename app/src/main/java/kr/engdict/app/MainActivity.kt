@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kr.engdict.app.data.DataPack
 import kr.engdict.app.ui.AboutScreen
+import kr.engdict.app.ui.AppUpdateNotice
 import kr.engdict.app.ui.DataSetupScreen
 import kr.engdict.app.ui.CameraScreen
 import kr.engdict.app.ui.QuizScreen
@@ -123,6 +124,9 @@ private fun App(vm: AppViewModel = viewModel()) {
         )
         return
     }
+
+    // 하루에 한 번 새 버전을 확인해 알려 준다(인터넷이 없으면 조용히 넘어감).
+    AppUpdateNotice(onOpen = { showAbout = true })
 
     Scaffold(
         bottomBar = {

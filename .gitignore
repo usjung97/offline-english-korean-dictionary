@@ -13,3 +13,8 @@ app/libs/*.aar
 datapack/files/
 dist/
 __pycache__/
+
+# 앱 서명 키: 절대 공개 저장소에 올리지 않는다(docs/signing.md)
+signing/
+*.keystore
+*.jks

@@ -133,4 +133,25 @@ class DataPackTest {
         assertEquals("db-2026.12.21", DataPack.file(context, DataPack.DB).readText())
         assertEquals(1000L, DataPack.file(context, DataPack.AUDIO).length())
     }
+
+    /** 앱 업데이트: v 태그의 APK 중 가장 높은 버전. 사전 데이터·미리보기·초안은 건너뛴다. */
+    @Test fun picksNewestAppRelease() {
+        fun rel(tag: String, file: String, pre: Boolean = false, draft: Boolean = false) = JSONObject()
+            .put("tag_name", tag).put("prerelease", pre).put("draft", draft).put("body", "notes $tag")
+            .put("assets", JSONArray().put(JSONObject().put("name", file).put("size", 96_000_000L)
+                .put("browser_download_url", "https://example.invalid/$file")))
+        val releases = JSONArray()
+            .put(rel("data-2026.12.21", "engdict-data-s1-2026.12.21.zip"))
+            .put(rel("v3.10", "engdict-v3.10.apk", draft = true))
+            .put(rel("v3.9-preview", "engdict-v3.9-preview.apk", pre = true))
+            .put(rel("v3.2", "engdict-v3.2.apk"))
+            .put(rel("v3.10", "engdict-v3.10.apk", pre = true))
+            .put(rel("v3.3", "engdict-v3.3.apk"))
+            .put(rel("v2.6", "engdict-v2.6.apk"))
+        val r = AppUpdate.pick(releases)!!
+        assertEquals("3.3", r.version)
+        assertEquals("engdict-v3.3.apk", r.name)
+        assertTrue(AppUpdate.isNewer("99.0"))
+        assertTrue(!AppUpdate.isNewer("1.0"))
+    }
 }

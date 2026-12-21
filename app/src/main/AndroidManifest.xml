@@ -6,13 +6,17 @@
 
     <uses-permission android:name="android.permission.CAMERA" />
 
-    <!-- 인터넷은 손글씨 인식 모델(Digital Ink)과 사전 데이터를 처음 한 번 받을 때만 쓴다.
+    <!-- 인터넷은 손글씨 인식 모델(Digital Ink)과 사전 데이터를 받을 때, 앱 업데이트를 확인할 때만 쓴다.
          사전 찾기·카메라 인식·발음은 인터넷 없이 동작한다. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- 앱 정보 → 업데이트: GitHub에서 받은 새 버전 APK의 설치 화면을 연다(설치는 사용자가 누른다). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
         android:label="@string/app_name"
         android:icon="@android:drawable/ic_menu_search"
         android:theme="@style/Theme.EngDict">

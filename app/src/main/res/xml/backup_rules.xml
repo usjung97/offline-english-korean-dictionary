@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 안드로이드 11 이하 백업: 단어장과 설정만(data_extraction_rules.xml과 같은 내용). -->
+<full-backup-content>
+    <include domain="database" path="wordbook.db" />
+    <include domain="sharedpref" path="." />
+</full-backup-content>
