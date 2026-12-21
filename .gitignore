@@ -12,3 +12,4 @@ app/libs/*.aar
 # 사전 데이터 묶음(앱과 따로 배포, docs/data-pack.md 참고)
 datapack/files/
 dist/
+__pycache__/
