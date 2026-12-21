@@ -5,7 +5,7 @@
 
 | | 앱 | 사전 데이터 |
 |---|---|---|
-| 파일 | `engdict-v<버전>-arm64.apk` (약 26MB), `engdict-v<버전>-arm32.apk` (약 23MB) | `engdict-data-s<형식>-<버전>.zip` (약 290MB) |
+| 파일 | `engdict-v<버전>-arm64.apk` (약 26MB, 64비트 휴대폰용) | `engdict-data-s<형식>-<버전>.zip` (약 290MB) |
 | 릴리스 태그 | `v3.0`, `v3.1` … | `data-2026.12.20`, `data-2027.01.15` … |
 | 만드는 곳 | `./gradlew assembleRelease` | `tools/make_data_pack.py` |
 | 휴대폰에서 | APK 설치(위에 덮어쓰기) | 앱이 처음 실행될 때 받음 / 설정 → 사전 데이터 업데이트 |

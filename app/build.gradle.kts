@@ -38,16 +38,10 @@ android {
             signingConfig = signingConfigs.getByName("engdict")
         }
     }
-    // 휴대폰 CPU(64비트 / 32비트 ARM)마다 APK를 따로 만든다. 한 휴대폰에는 한쪽 라이브러리만 필요하므로 APK가 거의 반으로 준다.
-    // 실제 스마트폰은 ARM이라 x86은 만들지 않는다. 앱 안 업데이트는 휴대폰에 맞는 파일을 골라 받는다(AppUpdate.abiTag).
-    splits {
-        abi {
-            isEnable = true
-            reset()
-            include("arm64-v8a", "armeabi-v7a")
-            isUniversalApk = false
-        }
-    }
+    // 64비트 ARM 휴대폰용 APK 하나만 만든다(v4.1부터). 32비트 라이브러리를 빼면 APK가 거의 반으로 준다.
+    // 배포 파일 이름은 engdict-v<버전>-arm64.apk. 32비트 휴대폰은 앱 안 업데이트가 이 파일을 고르지 않는다(AppUpdate.abiTag).
+    // 32비트 휴대폰이 생기면 여기에 "armeabi-v7a"를 다시 넣고 splits로 나누면 된다.
+    defaultConfig { ndk { abiFilters += listOf("arm64-v8a") } }
     packaging {
         // 네이티브 라이브러리(.so)를 APK 안에서 압축한다. 받는 크기가 절반 이하로 줄고, 설치할 때 풀린다.
         jniLibs { useLegacyPackaging = true }
