@@ -12,8 +12,8 @@ android {
         applicationId = "kr.engdict.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 9
-        versionName = "3.0"
+        versionCode = 10
+        versionName = "3.0.1"
     }
 
     buildTypes {

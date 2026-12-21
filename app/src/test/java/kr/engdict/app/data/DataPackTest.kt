@@ -109,9 +109,14 @@ class DataPackTest {
             .put(JSONObject().put("tag_name", "data-2027.01.05").put("draft", true).put("assets", JSONArray().put(asset("engdict-data-s1-2027.01.05.zip"))))
             .put(JSONObject().put("tag_name", "data-2027.01.01").put("assets", JSONArray().put(asset("engdict-data-s2-2027.01.01.zip"))))
             .put(JSONObject().put("tag_name", "data-2026.12.20").put("assets", JSONArray().put(asset("engdict-data-s1-2026.12.20.zip"))))
+            // 순서가 뒤섞여 있어도(예전 버전이 뒤에 와도) 버전이 높은 것을 고른다.
+            .put(JSONObject().put("tag_name", "data-2026.11.30").put("assets", JSONArray().put(asset("engdict-data-s1-2026.11.30.zip"))))
         val r = DataPack.pickRelease(releases)
         assertNotNull(r)
         assertEquals("2026.12.20", r!!.version)
         assertEquals(123L, r.sizeBytes)
+        assertTrue(DataPack.compareVersions("2026.12.20.2", "2026.12.20") > 0)
+        assertTrue(DataPack.compareVersions("2027.1.5", "2026.12.20") > 0)
+        assertEquals(0, DataPack.compareVersions("2026.12.20", "2026.12.20"))
     }
 }

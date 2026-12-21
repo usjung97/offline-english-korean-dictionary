@@ -64,11 +64,11 @@ zip 안에 다음 파일이 들어 있습니다. 경로는 zip 안의 경로이�
    * 태그: `data-2027.01.15` (반드시 `data-`로 시작)
    * 제목: `사전 데이터 2027.01.15`
    * 파일: `dist/engdict-data-s1-2027.01.15.zip` 첨부
-   * 앱 릴리스를 "Latest"로 두고 싶으면 사전 데이터 릴리스는 **Set as a pre-release**를 고릅니다(앱은 pre-release도 찾습니다).
+   * Release label은 아무것이나 괜찮습니다. 앱은 올린 순서나 Latest·Pre-release 표시와 상관없이 파일 이름의 버전이 가장 높은 묶음을 받습니다. 저장소 첫 화면의 "Latest"를 앱 릴리스로 두고 싶으면 사전 데이터는 **Pre-release**로 올립니다.
 6. 휴대폰에서 앱 정보 → **사전 데이터 업데이트 확인** → 받기 → 다시 시작.
 
 ## 앱이 묶음을 찾는 방법
 
 `https://api.github.com/repos/usjung97/offline-english-korean-dictionary/releases`에서 최근 릴리스부터 보면서,
-초안(draft)이 아니고 태그가 `data-`로 시작하며 파일 이름이 `engdict-data-s<앱의 형식 번호>-<버전>.zip`인 첫 파일을 받습니다.
+초안(draft)이 아니고 태그가 `data-`로 시작하며 파일 이름이 `engdict-data-s<앱의 형식 번호>-<버전>.zip`인 파일 중 버전이 가장 높은 것을 받습니다(최대 250개 릴리스까지 봅니다).
 받는 도중 끊기면 다시 눌렀을 때 이어 받습니다. 인터넷이 느리면 브라우저로 zip을 받은 뒤 **내려받은 파일에서 가져오기**로 넣어도 됩니다.

@@ -94,25 +94,34 @@ object DataPack {
     // ---------------------------------------------------------------------------------------------
     // 받기
 
-    /** GitHub Releases에서 이 앱이 읽을 수 있는 가장 최근 묶음을 찾는다. */
+    /**
+     * GitHub Releases에서 이 앱이 읽을 수 있는 가장 새 버전의 묶음을 찾는다.
+     * 릴리스를 올린 순서나 Latest·Pre-release 표시와 상관없이, 파일 이름의 버전을 비교해 고른다.
+     */
     fun findLatest(): Remote? {
-        val conn = (URL(RELEASES_API).openConnection() as HttpURLConnection).apply {
-            setRequestProperty("Accept", "application/vnd.github+json")
-            setRequestProperty("User-Agent", userAgent())
-            connectTimeout = 15_000
-            readTimeout = 30_000
+        var best: Remote? = null
+        for (page in 1..5) {
+            val conn = (URL("$RELEASES_API&page=$page").openConnection() as HttpURLConnection).apply {
+                setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("User-Agent", userAgent())
+                connectTimeout = 15_000
+                readTimeout = 30_000
+            }
+            val releases = try {
+                if (conn.responseCode != 200) throw IOException("GitHub 응답 ${conn.responseCode}")
+                JSONArray(conn.inputStream.bufferedReader().use { it.readText() })
+            } finally {
+                conn.disconnect()
+            }
+            pickRelease(releases)?.let { if (best == null || compareVersions(it.version, best!!.version) > 0) best = it }
+            if (releases.length() < 50) break
         }
-        try {
-            if (conn.responseCode != 200) throw IOException("GitHub 응답 ${conn.responseCode}")
-            val releases = JSONArray(conn.inputStream.bufferedReader().use { it.readText() })
-            return pickRelease(releases)
-        } finally {
-            conn.disconnect()
-        }
+        return best
     }
 
-    /** 릴리스 목록(최근 것이 먼저)에서 이 앱의 형식에 맞는 첫 묶음을 고른다. */
+    /** 릴리스 목록에서 이 앱의 형식에 맞는 묶음 중 버전이 가장 높은 것을 고른다. */
     fun pickRelease(releases: JSONArray): Remote? {
+        var best: Remote? = null
         for (i in 0 until releases.length()) {
             val r = releases.getJSONObject(i)
             if (r.optBoolean("draft")) continue
@@ -122,10 +131,24 @@ object DataPack {
                 val a = assets.getJSONObject(j)
                 val m = ASSET_NAME.matchEntire(a.optString("name")) ?: continue
                 if (m.groupValues[1].toInt() != SCHEMA) continue
-                return Remote(m.groupValues[2], a.getString("browser_download_url"), a.optLong("size"), a.getString("name"))
+                val found = Remote(m.groupValues[2], a.getString("browser_download_url"), a.optLong("size"), a.getString("name"))
+                if (best == null || compareVersions(found.version, best.version) > 0) best = found
             }
         }
-        return null
+        return best
+    }
+
+    /** "2026.12.20" < "2026.12.20.2" < "2027.1.5"처럼 점으로 나눈 숫자를 차례로 비교한다. */
+    fun compareVersions(a: String, b: String): Int {
+        val x = a.split('.', '-'); val y = b.split('.', '-')
+        for (i in 0 until maxOf(x.size, y.size)) {
+            val p = x.getOrNull(i); val q = y.getOrNull(i)
+            if (p == null) return -1
+            if (q == null) return 1
+            val c = (p.toIntOrNull() ?: 0).compareTo(q.toIntOrNull() ?: 0).takeIf { it != 0 } ?: p.compareTo(q)
+            if (c != 0) return c
+        }
+        return 0
     }
 
     /**
