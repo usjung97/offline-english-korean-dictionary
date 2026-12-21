@@ -135,48 +135,48 @@ class DataPackTest {
     }
 
     /** 앱 업데이트: v 태그의 APK 중 가장 높은 버전. 사전 데이터·미리보기·초안은 건너뛴다. */
-    @Test fun appVersion331IsNewerThan33() {
-        assertTrue(DataPack.compareVersions("3.31", "3.3") > 0)
-        // 숫자 묶음끼리 비교하므로 3.31 다음 버전은 3.4가 아니라 3.32나 4.0이어야 한다.
-        assertTrue(DataPack.compareVersions("3.4", "3.31") < 0)
-        assertTrue(DataPack.compareVersions("4.0", "3.31") > 0)
-        assertTrue(DataPack.compareVersions("3.3", "3.3") == 0)
+    @Test fun fourPartVersionsCompareByEachNumber() {
+        assertTrue(DataPack.compareVersions("0.1.1.2", "0.1.1.1") > 0)
+        assertTrue(DataPack.compareVersions("0.1.1.10", "0.1.1.9") > 0)
+        assertTrue(DataPack.compareVersions("0.1.2.0", "0.1.1.10") > 0)
+        assertTrue(DataPack.compareVersions("0.2.0.0", "0.1.9.9") > 0)
+        assertTrue(DataPack.compareVersions("0.1.1.1", "0.1.1.1") == 0)
     }
 
+    /** 앱 업데이트: 네 자리 v 태그의 APK 중 가장 높은 버전. 옛 태그(v4.0 등)·사전 데이터·미리보기·초안은 건너뛴다. */
     @Test fun picksNewestAppRelease() {
         fun rel(tag: String, file: String, pre: Boolean = false, draft: Boolean = false) = JSONObject()
             .put("tag_name", tag).put("prerelease", pre).put("draft", draft).put("body", "notes $tag")
-            .put("assets", JSONArray().put(JSONObject().put("name", file).put("size", 96_000_000L)
+            .put("assets", JSONArray().put(JSONObject().put("name", file).put("size", 26_000_000L)
                 .put("browser_download_url", "https://example.invalid/$file")))
         val releases = JSONArray()
             .put(rel("data-2026.12.21", "engdict-data-s1-2026.12.21.zip"))
-            .put(rel("v3.10", "engdict-v3.10.apk", draft = true))
-            .put(rel("v3.9-preview", "engdict-v3.9-preview.apk", pre = true))
-            .put(rel("v3.2", "engdict-v3.2.apk"))
-            .put(rel("v3.10", "engdict-v3.10.apk", pre = true))
-            .put(rel("v3.3", "engdict-v3.3.apk"))
-            .put(rel("v2.6", "engdict-v2.6.apk"))
-        val r = AppUpdate.pick(releases)!!
-        assertEquals("3.3", r.version)
-        assertEquals("engdict-v3.3.apk", r.name)
-        assertTrue(AppUpdate.isNewer("99.0"))
-        assertTrue(!AppUpdate.isNewer("1.0"))
+            .put(rel("v4.0", "engdict-v4.0-arm64.apk"))
+            .put(rel("v3.31", "engdict-v3.31.apk"))
+            .put(rel("v3.0.1", "engdict-v3.0.1.apk"))
+            .put(rel("v0.1.2.0", "engdict-v0.1.2.0-arm64.apk", draft = true))
+            .put(rel("v0.1.1.9", "engdict-v0.1.1.9-arm64.apk", pre = true))
+            .put(rel("v0.1.1.1", "engdict-v0.1.1.1-arm64.apk"))
+            .put(rel("v0.1.1.2", "engdict-v0.1.1.2-arm64.apk"))
+        val r = AppUpdate.pick(releases, "arm64")!!
+        assertEquals("0.1.1.2", r.version)
+        assertEquals("engdict-v0.1.1.2-arm64.apk", r.name)
+        // 옛 릴리스만 있으면 고를 것이 없다.
+        assertEquals(null, AppUpdate.pick(JSONArray().put(rel("v4.0", "engdict-v4.0-arm64.apk")), "arm64"))
+        assertTrue(AppUpdate.isNewer("0.1.1.2"))
+        assertTrue(!AppUpdate.isNewer("0.1.1.1"))
     }
 
-    /** CPU별 APK가 있으면 휴대폰에 맞는 것을, 없으면 모든 CPU용 APK를 고른다. */
+    /** 64비트용 APK만 있으면 32비트 휴대폰은 받지 않는다. 이름에 CPU 표시가 없으면 모든 CPU용으로 본다. */
     @Test fun picksApkForThisCpu() {
-        fun asset(name: String) = JSONObject().put("name", name).put("size", 40_000_000L)
+        fun asset(name: String) = JSONObject().put("name", name).put("size", 26_000_000L)
             .put("browser_download_url", "https://example.invalid/$name")
+        fun rel(tag: String, vararg files: String) = JSONObject().put("tag_name", tag).put("prerelease", false).put("draft", false)
+            .put("assets", JSONArray().apply { files.forEach { put(asset(it)) } })
         val releases = JSONArray()
-            .put(JSONObject().put("tag_name", "v4.0").put("prerelease", false).put("draft", false)
-                .put("assets", JSONArray().put(asset("engdict-v4.0-arm32.apk")).put(asset("engdict-v4.0-arm64.apk"))))
-            .put(JSONObject().put("tag_name", "v3.31").put("prerelease", false).put("draft", false)
-                .put("assets", JSONArray().put(asset("engdict-v3.31.apk"))))
-        assertEquals("engdict-v4.0-arm64.apk", AppUpdate.pick(releases, "arm64")!!.name)
-        assertEquals("engdict-v4.0-arm32.apk", AppUpdate.pick(releases, "arm32")!!.name)
-        // 4.0에 64비트용만 있으면 32비트 휴대폰은 모든 CPU용인 3.31에 머문다.
-        val only64 = JSONArray().put(releases.getJSONObject(0).put("assets", JSONArray().put(asset("engdict-v4.0-arm64.apk"))))
-            .put(releases.getJSONObject(1))
-        assertEquals("3.31", AppUpdate.pick(only64, "arm32")!!.version)
+            .put(rel("v0.1.1.2", "engdict-v0.1.1.2-arm64.apk"))
+            .put(rel("v0.1.1.1", "engdict-v0.1.1.1.apk"))
+        assertEquals("engdict-v0.1.1.2-arm64.apk", AppUpdate.pick(releases, "arm64")!!.name)
+        assertEquals("0.1.1.1", AppUpdate.pick(releases, "arm32")!!.version)
     }
 }

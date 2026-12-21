@@ -18,7 +18,7 @@ import java.net.URL
 /**
  * 앱 업데이트: GitHub Releases에서 새 버전 APK를 찾아 받고, 안드로이드 설치 화면을 연다.
  *
- * - 태그가 `v`로 시작하고(v3.3), Pre-release·초안이 아니며, `.apk` 파일이 붙은 릴리스 중 버전이 가장 높은 것.
+ * - 태그가 v와 숫자 네 자리이고(v0.1.1.1), Pre-release·초안이 아니며, `.apk` 파일이 붙은 릴리스 중 버전이 가장 높은 것.
  *   사전 데이터 릴리스(`data-…`)와 미리보기(Pre-release)는 건너뛴다.
  * - Play 스토어 밖의 앱은 몰래 설치할 수 없으므로, 받은 뒤 사용자가 설치 화면에서 "설치"를 눌러야 한다.
  * - 같은 서명 키로 만든 APK만 업데이트로 설치된다(docs/signing.md).
@@ -59,7 +59,7 @@ object AppUpdate {
 
     /**
      * 이 휴대폰에 맞는 APK 이름 표시: 64비트 ARM이면 "arm64", 아니면 "arm32".
-     * 릴리스에는 engdict-v4.0-arm64.apk, engdict-v4.0-arm32.apk처럼 올린다.
+     * 릴리스에는 engdict-v0.1.1.1-arm64.apk처럼 올린다.
      */
     fun abiTag(): String = if (android.os.Build.SUPPORTED_64_BIT_ABIS.contains("arm64-v8a")) "arm64" else "arm32"
 
@@ -75,7 +75,8 @@ object AppUpdate {
             val r = releases.getJSONObject(i)
             if (r.optBoolean("draft") || r.optBoolean("prerelease")) continue
             val tag = r.optString("tag_name")
-            val m = Regex("""v(\d+(?:\.\d+)*)""").matchEntire(tag) ?: continue
+            // 0.1.1.1부터 쓰는 네 자리 버전 태그만 본다. 옛 태그(v4.0, v3.31 등)는 숫자가 커 보여도 더 오래된 앱이라 건너뛴다.
+            val m = Regex("""v(\d+\.\d+\.\d+\.\d+)""").matchEntire(tag) ?: continue
             val assets = r.optJSONArray("assets") ?: continue
             var exact: JSONObject? = null
             var universal: JSONObject? = null
