@@ -16,7 +16,7 @@ zip 안에 다음 파일이 들어 있습니다. 경로는 zip 안의 경로이�
 
 | 파일 | 내용 | 만드는 도구 |
 |---|---|---|
-| `dictionary.db` | 사전 SQLite DB(표 구조는 아래) | `tools/build_dictionary.py`, `add_phonemes.py`, `add_idiom_entries.py`, `add_idioms.py`, `pack_audio.py`(audio 위치 열) |
+| `dictionary.db` | 사전 SQLite DB(표 구조는 아래) | `tools/build_dictionary.py`, `add_phonemes.py`, `add_idiom_entries.py`, `add_idioms.py`, `add_krdict.py`(한국어기초사전, 마지막에), `pack_audio.py`(audio 위치 열) |
 | `audio.bin` | 단어 발음 Opus 파일을 이어 붙인 것. 위치는 `en_words.audio_off/audio_len` | `tools/pack_audio.py` |
 | `tts/en_US-norman-medium.onnx`, `.onnx.json` | 휴대폰에서 바로 합성하는 Norman 음성(퍼블릭 도메인) | README "빌드" 3)의 curl |
 | `pack.json` | 묶음 버전, 형식 번호, 파일마다 크기와 SHA-256 | `tools/make_data_pack.py` |

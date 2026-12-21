@@ -111,11 +111,11 @@ class DictionaryRepository(private val context: Context) {
         "SELECT pos, en, src FROM ko_senses WHERE word_id = ? ORDER BY rank", arrayOf(id.toString()),
     ).use { c -> buildList { while (c.moveToNext()) add(EnSense(c.getString(0), c.getString(1), c.getString(2))) } }
 
-    /** 뜻의 질: 2 = Wiktionary 고유 뜻, 1 = 다른 사전의 고유 뜻, 0 = 활용형 안내나 보충 사전뿐. */
+    /** 뜻의 질: 2 = Wiktionary·한국어기초사전 고유 뜻, 1 = 다른 사전의 고유 뜻, 0 = 활용형 안내나 보충 사전뿐. */
     private fun koQuality(senses: List<EnSense>): Int {
         val own = senses.filterNot { isFormGloss(it.en) }
         return when {
-            own.any { it.src == "wikt" } -> 2
+            own.any { it.src == "wikt" || it.src == "krdict" } -> 2
             own.any { it.src != "kengdic" } -> 1
             else -> 0
         }

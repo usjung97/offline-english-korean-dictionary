@@ -20,6 +20,8 @@ https://creativecommons.org/licenses/by-sa/4.0/legalcode
   * 영어 Wiktionary, 한국어 Wiktionary — Wiktionary 기여자
     (kaikki.org, Tatu Ylonen의 Wiktextract 추출본). CC BY-SA 3.0 / 4.0
     https://en.wiktionary.org  https://ko.wiktionary.org  https://kaikki.org
+  * 한국어기초사전 — 국립국어원. CC BY-SA 2.0 KR
+    https://krdict.korean.go.kr
   * cc-kedict — Masato Hagiwara 외. CC BY-SA 3.0
     https://github.com/mhagiwara/cc-kedict
     https://creativecommons.org/licenses/by-sa/3.0/legalcode

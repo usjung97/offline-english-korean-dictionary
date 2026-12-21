@@ -38,6 +38,7 @@ private val SOURCES = listOf(
     "영어 Wiktionary · 한국어 Wiktionary" to "영한·한영 뜻, 발음기호, 예문. kaikki.org(Wiktextract) 추출본. Wiktionary 기여자. CC BY-SA 3.0/4.0.",
     "WordNet 3.0" to "영어 표제어, 활용형 표, 자동 번역의 원문. Copyright 2006 Princeton University. WordNet License.",
     "자동 번역 뜻" to "WordNet 뜻풀이를 M2M100 1.2B(Meta, MIT 라이선스) 모델로 번역. \"자동 번역\"으로 표시. WordNet License + CC BY-SA 4.0.",
+    "한국어기초사전" to "한영 뜻(영어 대역어와 한국어 뜻풀이), 한국어 예문, 관용구·속담, 활용형. 국립국어원(krdict.korean.go.kr). CC BY-SA 2.0 KR.",
     "cc-kedict" to "한영 사전. Masato Hagiwara 외. CC BY-SA 3.0.",
     "Kengdic" to "한영 사전 보충. Joe Speigle 외. MPL 2.0. 원본: github.com/garfieldnate/kengdic",
     "Tatoeba" to "영·한 대역 예문. tatoeba.org 기여자. CC BY 2.0 FR.",

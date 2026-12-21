@@ -6,12 +6,13 @@
 ## 이 프로젝트
 * 앱 코드와 도구 스크립트: Apache License 2.0 (`LICENSE`)
 * 앱에 들어가는 사전 데이터(가공한 `dictionary.db`, `data/wordnet-definitions-ko.tsv`):
-  CC BY-SA 4.0 — 아래 원본들을 합치고 고친 것입니다(Wiktionary·cc-kedict의 동일조건변경허락 조건).
+  CC BY-SA 4.0 — 아래 원본들을 합치고 고친 것입니다(Wiktionary·cc-kedict·한국어기초사전의 동일조건변경허락 조건).
 
 ## 사전 데이터
 | 구성요소 | 저작권자 / 출처 | 라이선스 |
 |---|---|---|
 | 영어·한국어 Wiktionary (kaikki.org Wiktextract 추출본) | Wiktionary 기여자 | CC BY-SA 3.0 / 4.0 |
+| 한국어기초사전 | 국립국어원, https://krdict.korean.go.kr (2026-12-19 내려받음) | CC BY-SA 2.0 KR |
 | cc-kedict | Masato Hagiwara 외, https://github.com/mhagiwara/cc-kedict | CC BY-SA 3.0 |
 | Kengdic | Joe Speigle 외, https://github.com/garfieldnate/kengdic | MPL 2.0 (Kengdic에서 온 항목의 원본은 위 주소에서 받을 수 있음) |
 | WordNet 3.0 | Princeton University | WordNet License (전문: `app/src/main/assets/licenses/wordnet.txt`) |

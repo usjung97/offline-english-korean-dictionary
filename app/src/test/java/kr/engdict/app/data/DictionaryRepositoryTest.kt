@@ -159,4 +159,17 @@ class DictionaryRepositoryTest {
         assertTrue(repo.idiomsWith("발").any { it.phrase == "발이 넓다" })
         assertTrue(repo.searchIdioms("식은 죽 먹기").first().meaning.isNotBlank())
     }
+
+    /** 국립국어원 한국어기초사전: 뜻을 먼저 보여 주고, 관용구 표기 약속(미역국(을) 먹다)을 풀어 찾는다. */
+    @Test fun krdictMeaningsAndIdioms() {
+        val nun = ko("눈")!!
+        assertTrue(nun.senses.first().en, nun.senses.first().en.startsWith("eye — "))
+        assertEquals("krdict", nun.senses.first().src)
+        assertTrue(repo.searchIdioms("미역국").any { it.phrase == "미역국을 먹다" })
+        assertEquals("미역국을 먹다", ko("미역국 먹다")?.word)
+        assertEquals("눈이 높다", repo.searchIdioms("눈이 높아서").first().phrase)
+        assertTrue(repo.idiomsWith("손").any { it.phrase == "손이 크다" })
+        println("KRDICT 미역국을 먹다: " + ko("미역국을 먹다")!!.senses.first().en)
+        println("KRDICT examples 학교: " + ko("학교")!!.examples.take(3))
+    }
 }

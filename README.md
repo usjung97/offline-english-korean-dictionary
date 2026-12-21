@@ -15,9 +15,9 @@
 * **오프라인**: 사전 찾기, 카메라 글자 인식, 발음은 인터넷 없이 동작합니다. 인터넷은 처음에 사전 데이터 묶음과 (고를 경우) 손글씨 인식 모델(Digital Ink)을 받을 때만 씁니다. 광고와 데이터 수집은 없습니다.
 * **앱과 사전 데이터를 따로 배포**: 앱(APK, 약 97MB)은 자주 바뀌고 사전 데이터(약 290MB)는 가끔 바뀌므로 둘을 나눴습니다. 앱만 업데이트하면 사전을 다시 받지 않습니다. 자세한 내용은 [docs/data-pack.md](docs/data-pack.md).
 * **영→한**: 영어 표제어 137,496개. 사람이 만든 뜻(Wiktionary)을 먼저 보여 주고, 없으면 WordNet 뜻풀이를 기계번역한 뜻을 "자동 번역" 표시와 함께 보여 줍니다.
-* **한→영**: 한국어 표제어 121,788개. `학교에서 → 학교`, `먹었다 → 먹다`, `예뻐요 → 예쁘다`처럼 조사와 어미를 떼고 찾습니다.
+* **한→영**: 한국어 표제어 약 14만 개. 국립국어원 한국어기초사전의 뜻(영어 대역어 + 한국어 뜻풀이)을 먼저 보여 줍니다. `학교에서 → 학교`, `먹었다 → 먹다`, `예뻐요 → 예쁘다`처럼 조사와 어미를 떼고 찾습니다.
 * **활용형**: `ran → run`, `mice → mouse`, `studied → study`.
-* **숙어**: 영어 숙어·구동사·속담 약 3만 개(`looked forward to → look forward to`, `made up my mind → make up one's mind`)와 한국어 관용구·속담 약 400개(`발이 넓어서 → 발이 넓다`). 단어 화면에 그 단어가 들어간 숙어 목록이 나오고, 카메라는 조준한 단어가 든 줄에서 숙어를 찾아 함께 보여 줍니다.
+* **숙어**: 영어 숙어·구동사·속담 약 3만 개(`looked forward to → look forward to`, `made up my mind → make up one's mind`)와 한국어 관용구·속담 약 3,100개(`발이 넓어서 → 발이 넓다`). 단어 화면에 그 단어가 들어간 숙어 목록이 나오고, 카메라는 조준한 단어가 든 줄에서 숙어를 찾아 함께 보여 줍니다.
 * **발음**: 발음기호(IPA)와 🔊 발음 듣기. 자주 쓰는 단어 약 7.9만 개는 미리 만든 음성(Kokoro, 미국 남자)이, 나머지 단어와 예문은 휴대폰에서 바로 합성한 음성(Norman, 미국 남자, 퍼블릭 도메인)이 나옵니다.
 
 ## 설치
@@ -49,6 +49,8 @@ python3 tools/extract_ko_idioms.py dict-sources/wiktionary data/en-idioms.tsv da
 #   (번역: tools/translate_lines.py, 결과는 data/*-glosses-*.tsv 로 저장소에 들어 있음)
 python3 tools/add_idiom_entries.py datapack/files/dictionary.db data
 python3 tools/add_idioms.py datapack/files/dictionary.db
+# 한국어기초사전(국립국어원 "사전 내려받기" JSON zip, Releases의 source-krdict에 올려 둠)
+python3 -I tools/add_krdict.py datapack/files/dictionary.db dict-sources/krdict/krdict.zip
 for f in en_US-norman-medium.onnx en_US-norman-medium.onnx.json; do
   curl -L -o datapack/files/tts/$f \
     https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/norman/medium/$f
