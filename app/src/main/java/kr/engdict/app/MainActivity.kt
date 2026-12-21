@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -63,6 +64,7 @@ private enum class Tab(val label: String, val icon: ImageVector) {
     Search("검색", Icons.Filled.Search),
     Wordbook("단어장", Icons.Filled.Bookmarks),
     Quiz("퀴즈", Icons.Filled.Quiz),
+    Settings("설정", Icons.Filled.Settings),
 }
 
 /** 사전 데이터가 없으면 먼저 받는 화면을 보여 준다(앱과 사전 데이터는 따로 배포된다). */
@@ -85,18 +87,16 @@ private fun App(vm: AppViewModel = viewModel()) {
     val wordStack = remember { mutableStateListOf<String>() }
     val openWord: (String) -> Unit = { wordStack.add(it) }
 
-    var showAbout by rememberSaveable { mutableStateOf(false) }
     var showData by rememberSaveable { mutableStateOf(false) }
 
     BackHandler(enabled = wordStack.isNotEmpty()) { wordStack.removeAt(wordStack.lastIndex) }
-    BackHandler(enabled = showAbout && wordStack.isEmpty() && !showData) { showAbout = false }
     BackHandler(enabled = showData && wordStack.isEmpty()) { showData = false }
-    // 검색·단어장·퀴즈에서 뒤로가기 → 카메라로
-    BackHandler(enabled = !showAbout && wordStack.isEmpty() && tab != Tab.Camera) { tab = Tab.Camera }
+    // 검색·단어장·퀴즈·설정에서 뒤로가기 → 카메라로
+    BackHandler(enabled = !showData && wordStack.isEmpty() && tab != Tab.Camera) { tab = Tab.Camera }
     // 카메라에서 뒤로가기 → 한 번 더 누르면 종료
     val context = LocalContext.current
     var lastBack by remember { mutableLongStateOf(0L) }
-    BackHandler(enabled = !showAbout && wordStack.isEmpty() && tab == Tab.Camera) {
+    BackHandler(enabled = !showData && wordStack.isEmpty() && tab == Tab.Camera) {
         val now = SystemClock.elapsedRealtime()
         if (now - lastBack < 2000) {
             (context as? Activity)?.finish()
@@ -108,10 +108,6 @@ private fun App(vm: AppViewModel = viewModel()) {
 
     if (showData && wordStack.isEmpty()) {
         DataSetupScreen(update = true, onReady = {}, onBack = { showData = false })
-        return
-    }
-    if (showAbout && wordStack.isEmpty()) {
-        AboutScreen(onBack = { showAbout = false }, onDataPack = { showData = true })
         return
     }
 
@@ -126,7 +122,7 @@ private fun App(vm: AppViewModel = viewModel()) {
     }
 
     // 하루에 한 번 새 버전을 확인해 알려 준다(인터넷이 없으면 조용히 넘어감).
-    AppUpdateNotice(onOpen = { showAbout = true })
+    AppUpdateNotice(onOpen = { tab = Tab.Settings })
 
     Scaffold(
         bottomBar = {
@@ -144,10 +140,11 @@ private fun App(vm: AppViewModel = viewModel()) {
     ) { padding ->
         val m = Modifier.padding(padding)
         when (tab) {
-            Tab.Search -> SearchScreen(vm, openWord, onAbout = { showAbout = true }, modifier = m)
+            Tab.Search -> SearchScreen(vm, openWord, onAbout = { tab = Tab.Settings }, modifier = m)
             Tab.Camera -> CameraScreen(vm, openWord, m)
             Tab.Wordbook -> WordbookScreen(vm, openWord, m)
             Tab.Quiz -> QuizScreen(vm, m)
+            Tab.Settings -> AboutScreen(onDataPack = { showData = true }, modifier = m)
         }
     }
 }

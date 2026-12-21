@@ -12,8 +12,8 @@ android {
         applicationId = "kr.engdict.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 13
-        versionName = "3.3"
+        versionCode = 14
+        versionName = "3.31"
     }
 
     // 배포용 서명 키. 지금까지 배포한 모든 APK를 서명한 키로, 이 키가 바뀌면 설치된 앱을 업데이트할 수 없다.

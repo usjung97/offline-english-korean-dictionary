@@ -1,5 +1,6 @@
 package kr.engdict.app.ui
 
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -63,22 +64,21 @@ private val LICENSE_FILES = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AboutScreen(onBack: () -> Unit, onDataPack: () -> Unit = {}) {
+fun AboutScreen(onDataPack: () -> Unit = {}, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var shown by remember { mutableStateOf<Pair<String, String>?>(null) }
 
+    // 아래쪽 메인 메뉴의 "설정" 탭. 바깥 Scaffold가 메뉴 높이만큼 비워 주므로 여기서는 아래 여백을 더 넣지 않는다.
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("앱 정보 · 사전 출처") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "뒤로") } },
-            )
-        },
+        modifier = modifier,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = { TopAppBar(title = { Text("설정") }) },
     ) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            Text("앱 정보 · 사전 출처", style = MaterialTheme.typography.titleMedium)
             Text("영어 단어사전 ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleLarge)
             val data = remember { kr.engdict.app.data.DataPack.installed(context) }
             Text(

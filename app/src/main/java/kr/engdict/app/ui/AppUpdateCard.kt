@@ -33,7 +33,7 @@ import kr.engdict.app.data.AppUpdate
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** 앱 정보 화면의 "앱 업데이트" 칸: 확인 → 받기 → 설치 화면 열기. */
+/** 설정 탭의 "앱 업데이트" 칸: 확인 → 받기 → 설치 화면 열기. */
 @Composable
 fun AppUpdateCard(modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -132,7 +132,7 @@ fun AppUpdateCard(modifier: Modifier = Modifier) {
 
 /**
  * 앱을 열 때 하루에 한 번 새 버전을 확인하고, 있으면 알려 준다. 인터넷이 없으면 조용히 넘어간다.
- * [onOpen]은 "받기"를 눌렀을 때(앱 정보 화면으로 이동).
+ * [onOpen]은 "받기"를 눌렀을 때(설정 탭으로 이동).
  */
 @Composable
 fun AppUpdateNotice(onOpen: () -> Unit) {
@@ -149,7 +149,7 @@ fun AppUpdateNotice(onOpen: () -> Unit) {
     AlertDialog(
         onDismissRequest = { found = null },
         title = { Text("새 버전 ${r.version}") },
-        text = { Text("앱의 새 버전이 나왔어요 (${r.sizeBytes / 1_000_000}MB). 앱 정보 화면에서 받아 설치할 수 있어요.") },
+        text = { Text("앱의 새 버전이 나왔어요 (${r.sizeBytes / 1_000_000}MB). 설정 화면에서 받아 설치할 수 있어요.") },
         confirmButton = { TextButton(onClick = { found = null; onOpen() }) { Text("받으러 가기") } },
         dismissButton = { TextButton(onClick = { AppUpdate.dismiss(context, r.version); found = null }) { Text("나중에") } },
     )

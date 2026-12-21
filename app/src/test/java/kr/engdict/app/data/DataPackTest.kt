@@ -135,6 +135,12 @@ class DataPackTest {
     }
 
     /** 앱 업데이트: v 태그의 APK 중 가장 높은 버전. 사전 데이터·미리보기·초안은 건너뛴다. */
+    @Test fun appVersion331IsNewerThan33() {
+        assertTrue(DataPack.compareVersions("3.31", "3.3") > 0)
+        assertTrue(DataPack.compareVersions("3.4", "3.31") < 0)
+        assertTrue(DataPack.compareVersions("3.3", "3.3") == 0)
+    }
+
     @Test fun picksNewestAppRelease() {
         fun rel(tag: String, file: String, pre: Boolean = false, draft: Boolean = false) = JSONObject()
             .put("tag_name", tag).put("prerelease", pre).put("draft", draft).put("body", "notes $tag")
