@@ -53,6 +53,9 @@ import kr.engdict.app.AppViewModel
 import kr.engdict.app.data.EnglishEntry
 import kr.engdict.app.data.KoreanEntry
 import kr.engdict.app.data.LookupResult
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import kr.engdict.app.data.posLabel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -62,6 +65,10 @@ fun WordDetailScreen(
     word: String,
     onBack: () -> Unit,
     onOpenWord: (String) -> Unit,
+    /** 뒤로 가면 보일 단어. 다른 단어에서 이동해 왔을 때 "← apple"처럼 보여 준다. */
+    backLabel: String? = null,
+    /** 두 번 누르면 단어 화면을 모두 닫고 카메라·검색으로 돌아간다. */
+    onHome: () -> Unit = onBack,
 ) {
     val result by produceState<LookupResult?>(null, word) { value = vm.lookup(word) }
 
@@ -75,9 +82,16 @@ fun WordDetailScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(headword) },
+                title = { Text(headword, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "뒤로") }
+                    if (backLabel == null) {
+                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "뒤로") }
+                    } else {
+                        TextButton(onClick = onBack, modifier = Modifier.widthIn(max = 150.dp)) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "뒤로")
+                            Text(" $backLabel", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                 },
                 actions = {
                     if (meaning != null) {
@@ -93,7 +107,9 @@ fun WordDetailScreen(
             )
         },
     ) { padding ->
+        // 빈 곳이나 글자를 두 번 누르면 처음(카메라·검색)으로. 버튼·숙어는 한 번 누르기로 그대로 열린다.
         val modifier = Modifier.fillMaxSize().padding(padding)
+            .pointerInput(Unit) { detectTapGestures(onDoubleTap = { onHome() }) }
         when (val r = result) {
             null -> Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
                 Spacer(Modifier.height(48.dp))
@@ -159,7 +175,7 @@ private fun EnglishContent(vm: AppViewModel, entry: EnglishEntry, onOpenWord: (S
                     Row(Modifier.padding(vertical = 3.dp)) {
                         Text("${i + 1}. ", style = MaterialTheme.typography.bodyLarge)
                         Column {
-                            Text(s.ko, style = MaterialTheme.typography.bodyLarge)
+                            LookupText(s.ko, onOpenWord)
                             if (s.isMachineTranslated) {
                                 Text(
                                     "자동 번역",
@@ -178,8 +194,8 @@ private fun EnglishContent(vm: AppViewModel, entry: EnglishEntry, onOpenWord: (S
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(ex.first, style = MaterialTheme.typography.bodyLarge, fontStyle = FontStyle.Italic)
-                            Text(ex.second, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            LookupText(ex.first, onOpenWord, fontStyle = FontStyle.Italic)
+                            LookupText(ex.second, onOpenWord, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         IconButton(onClick = { vm.speak(ex.first) }) {
                             Icon(Icons.AutoMirrored.Filled.VolumeUp, "예문 듣기")
@@ -263,11 +279,7 @@ private fun KoreanContent(vm: AppViewModel, entry: KoreanEntry, onOpenWord: (Str
                 val label = posLabel(pos)
                 if (label.isNotEmpty()) PosHeader(label)
                 senses.forEachIndexed { i, s ->
-                    Text(
-                        "${i + 1}. ${s.en}",
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.padding(vertical = 3.dp),
-                    )
+                    LookupText("${i + 1}. ${s.en}", onOpenWord, modifier = Modifier.padding(vertical = 3.dp))
                     if (s.isMachineTranslated) {
                         Text("자동 번역", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
                     }
@@ -292,9 +304,9 @@ private fun KoreanContent(vm: AppViewModel, entry: KoreanEntry, onOpenWord: (Str
             entry.examples.forEach { ex ->
                 item {
                     Column {
-                        Text(ex.first, style = MaterialTheme.typography.bodyLarge)
+                        LookupText(ex.first, onOpenWord)
                         if (ex.second.isNotBlank()) {
-                            Text(ex.second, style = MaterialTheme.typography.bodyMedium, fontStyle = FontStyle.Italic,
+                            LookupText(ex.second, onOpenWord, style = MaterialTheme.typography.bodyMedium, fontStyle = FontStyle.Italic,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }

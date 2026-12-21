@@ -19,10 +19,17 @@ object AppSettings {
 
     enum class Theme(val label: String) { System("휴대폰 설정"), Light("밝게"), Dark("어둡게") }
 
+    /** 카메라를 켤 때의 배율. [Last]는 마지막으로 손가락으로 맞춘 배율. 켠 뒤에도 두 손가락으로 바꿀 수 있다. */
+    enum class CameraZoom(val label: String, val ratio: Float) {
+        X1("1배", 1f), X15("1.5배", 1.5f), X2("2배", 2f), X3("3배", 3f), Last("마지막", 0f)
+    }
+
     private const val PREFS = "settings"
     private const val KEY_START = "start_screen"
     private const val KEY_WAIT = "handwriting_wait"
     private const val KEY_THEME = "theme"
+    private const val KEY_ZOOM = "camera_zoom"
+    private const val KEY_LAST_ZOOM = "camera_last_zoom"
 
     var startScreen by mutableStateOf(StartScreen.Camera)
         private set
@@ -30,12 +37,28 @@ object AppSettings {
         private set
     var theme by mutableStateOf(Theme.System)
         private set
+    var cameraZoom by mutableStateOf(CameraZoom.X2)
+        private set
+    /** 마지막으로 손가락으로 맞춘 카메라 배율. */
+    var lastZoom = 2f
+        private set
 
     fun load(context: Context) {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         startScreen = enumOr(p.getString(KEY_START, null), StartScreen.Camera)
         handwritingWait = enumOr(p.getString(KEY_WAIT, null), HandwritingWait.Normal)
         theme = enumOr(p.getString(KEY_THEME, null), Theme.System)
+        cameraZoom = enumOr(p.getString(KEY_ZOOM, null), CameraZoom.X2)
+        lastZoom = p.getFloat(KEY_LAST_ZOOM, 2f)
+    }
+
+    /** 카메라를 켤 때 맞출 배율. */
+    fun startZoom(): Float = if (cameraZoom == CameraZoom.Last) lastZoom else cameraZoom.ratio
+
+    fun setCameraZoom(context: Context, v: CameraZoom) { cameraZoom = v; save(context, KEY_ZOOM, v.name) }
+    fun rememberZoom(context: Context, ratio: Float) {
+        lastZoom = ratio
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putFloat(KEY_LAST_ZOOM, ratio).apply()
     }
 
     fun setStartScreen(context: Context, v: StartScreen) { startScreen = v; save(context, KEY_START, v.name) }

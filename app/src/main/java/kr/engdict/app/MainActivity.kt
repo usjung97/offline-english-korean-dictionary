@@ -61,6 +61,8 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private const val WORD_HISTORY = 20
+
 private enum class Tab(val label: String, val icon: ImageVector) {
     Camera("카메라", Icons.Filled.CameraAlt),
     Search("검색", Icons.Filled.Search),
@@ -88,7 +90,13 @@ private fun App(vm: AppViewModel = viewModel()) {
     var tab by rememberSaveable { mutableStateOf(home) }
     // 단어 상세 화면 스택(유의어를 눌러 이동해도 뒤로가기로 돌아올 수 있게).
     val wordStack = remember { mutableStateListOf<String>() }
-    val openWord: (String) -> Unit = { wordStack.add(it) }
+    // 다른 단어로 계속 옮겨 가도 뒤로가기는 최근 20단계까지 기억한다.
+    val openWord: (String) -> Unit = { w ->
+        if (w.isNotBlank()) {
+            wordStack.add(w)
+            while (wordStack.size > WORD_HISTORY) wordStack.removeAt(0)
+        }
+    }
 
     var showData by rememberSaveable { mutableStateOf(false) }
 
@@ -120,6 +128,8 @@ private fun App(vm: AppViewModel = viewModel()) {
             word = wordStack.last(),
             onBack = { wordStack.removeAt(wordStack.lastIndex) },
             onOpenWord = openWord,
+            backLabel = wordStack.getOrNull(wordStack.lastIndex - 1),
+            onHome = { wordStack.clear() },
         )
         return
     }

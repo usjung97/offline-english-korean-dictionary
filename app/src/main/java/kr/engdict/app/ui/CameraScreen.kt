@@ -106,6 +106,7 @@ import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
 import java.util.concurrent.Executors
 import kr.engdict.app.AppViewModel
+import kr.engdict.app.data.AppSettings
 import kr.engdict.app.data.IdiomHit
 import kr.engdict.app.data.LookupResult
 import kr.engdict.app.data.posLabel
@@ -200,7 +201,13 @@ private fun CameraView(
                 previewView.viewPort?.let { group.setViewPort(it) }
                 runCatching {
                     p.unbindAll()
-                    camera = p.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, group.build())
+                    camera = p.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, group.build()).also { cam ->
+                        // 설정의 기본 배율로 켠다(휴대폰이 지원하는 범위 안으로 맞춤).
+                        val zs = cam.cameraInfo.zoomState.value
+                        val target = AppSettings.startZoom()
+                        val ratio = if (zs != null) target.coerceIn(zs.minZoomRatio, zs.maxZoomRatio) else target
+                        runCatching { cam.cameraControl.setZoomRatio(ratio) }
+                    }
                     torch = false
                 }
             }
@@ -215,8 +222,11 @@ private fun CameraView(
             modifier = Modifier.fillMaxSize().pointerInput(Unit) {
                 detectTransformGestures { _, _, zoom, _ ->
                     val cam = camera ?: return@detectTransformGestures
-                    val current = cam.cameraInfo.zoomState.value?.zoomRatio ?: 1f
-                    cam.cameraControl.setZoomRatio(current * zoom)
+                    val zs = cam.cameraInfo.zoomState.value
+                    val current = zs?.zoomRatio ?: 1f
+                    val next = if (zs != null) (current * zoom).coerceIn(zs.minZoomRatio, zs.maxZoomRatio) else current * zoom
+                    cam.cameraControl.setZoomRatio(next)
+                    AppSettings.rememberZoom(context, next)
                 }
             },
         )

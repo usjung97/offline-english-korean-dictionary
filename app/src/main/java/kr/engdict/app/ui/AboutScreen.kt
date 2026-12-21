@@ -148,6 +148,8 @@ private fun SettingsSection() {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SettingChoice("첫 화면", "앱을 열면 처음 보이는 화면이에요. 뒤로가기를 누르면 이 화면으로 돌아와요.",
             AppSettings.StartScreen.entries, AppSettings.startScreen, { it.label }) { AppSettings.setStartScreen(context, it) }
+        SettingChoice("카메라 기본 배율", "카메라를 켤 때의 배율이에요. 켠 뒤에도 두 손가락으로 늘이고 줄일 수 있어요. '마지막'은 지난번에 맞춘 배율로 켜요.",
+            AppSettings.CameraZoom.entries, AppSettings.cameraZoom, { it.label }) { AppSettings.setCameraZoom(context, it) }
         SettingChoice("손글씨 읽는 시간", "손을 멈춘 뒤 글자를 읽기까지 기다리는 시간이에요. 천천히 쓰면 '느리게'를 고르세요.",
             AppSettings.HandwritingWait.entries, AppSettings.handwritingWait, { it.label }) { AppSettings.setHandwritingWait(context, it) }
         SettingChoice("화면 밝기", null,

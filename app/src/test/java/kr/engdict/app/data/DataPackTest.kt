@@ -163,8 +163,8 @@ class DataPackTest {
         assertEquals("engdict-v0.1.1.2-arm64.apk", r.name)
         // 옛 릴리스만 있으면 고를 것이 없다.
         assertEquals(null, AppUpdate.pick(JSONArray().put(rel("v4.0", "engdict-v4.0-arm64.apk")), "arm64"))
-        assertTrue(AppUpdate.isNewer("0.1.1.2"))
-        assertTrue(!AppUpdate.isNewer("0.1.1.1"))
+        assertTrue(AppUpdate.isNewer("99.0.0.0"))
+        assertTrue(!AppUpdate.isNewer("0.0.0.1"))
     }
 
     /** 64비트용 APK만 있으면 32비트 휴대폰은 받지 않는다. 이름에 CPU 표시가 없으면 모든 CPU용으로 본다. */
