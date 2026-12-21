@@ -27,9 +27,9 @@ interface HandwritingEngine : AutoCloseable {
 /** 사용자가 비교해 보고 고를 수 있는 인식기 종류. */
 enum class HandwritingEngineKind(val label: String, val needs: List<String>) {
     Ocr("앱 내장", emptyList()),
-    InkAuto("Digital Ink 자동", listOf("en-US", "ko")),
-    InkEn("Digital Ink 영어", listOf("en-US")),
-    InkKo("Digital Ink 한국어", listOf("ko")),
+    InkAuto("자동", listOf("en-US", "ko")),
+    InkEn("영어", listOf("en-US")),
+    InkKo("한글", listOf("ko")),
 }
 
 /** 앱에 들어 있는 ML Kit 글자 인식기(한글+영어)로 손글씨를 그림으로 그려 읽는다. 인터넷이 필요 없다. */
@@ -74,12 +74,22 @@ class DigitalInkEngine(private val tags: List<String>) : HandwritingEngine {
             val r = recognizer(tag).recognize(ink, context).await()
             r.candidates.map { HandwritingText.clean(it.text, singleChar) }.filter { it.isNotEmpty() }
         }
-        return merge(perTag)
+        return onlyScript(merge(perTag), tags)
     }
 
     override fun close() = recognizers.values.forEach { it.close() }
 
     companion object {
+        /**
+         * 한 언어만 고른 경우 다른 글자의 후보는 뺀다. 한국어 모델은 알파벳(o, l 등)을 내기도 하고,
+         * 영어 모델은 드물게 한글을 내므로 고른 언어의 글자만 남긴다.
+         */
+        fun onlyScript(candidates: List<String>, tags: List<String>): List<String> = when (tags) {
+            listOf("ko") -> candidates.filter { c -> c.any { it in '가'..'힣' } && c.none { it in 'a'..'z' || it in 'A'..'Z' } }
+            listOf("en-US") -> candidates.filter { c -> c.none { it in '가'..'힣' } }
+            else -> candidates
+        }
+
         /**
          * 여러 언어 모델의 후보를 하나로 합친다. 한국어 모델의 1등 후보가 한글이면 한국어 후보를 먼저,
          * 아니면 영어 후보를 먼저 둔다(한국어 모델은 영어를 써도 비슷한 한글로 읽는 경우가 많다).

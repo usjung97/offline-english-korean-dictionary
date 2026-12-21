@@ -23,6 +23,7 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -562,6 +563,8 @@ private fun LiveCard(
                         Column(
                             Modifier.fillMaxWidth().padding(bottom = 6.dp)
                                 .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(8.dp))
+                                // 단어 뜻과 구분되도록 테두리를 두르되, 숙어만 튀지 않게 반쯤 연한 색으로 둔다.
+                                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                         ) {
                             Text("이 줄의 숙어", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)

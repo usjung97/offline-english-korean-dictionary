@@ -16,7 +16,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.Alignment
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -68,12 +72,28 @@ fun DataSetupScreen(update: Boolean, onReady: () -> Unit, onBack: (() -> Unit)? 
     var info by remember { mutableStateOf<String?>(null) }
     var restartNeeded by remember { mutableStateOf(DataPack.pendingUpdate(context) != null && installed != null) }
     val cancel = remember { AtomicBoolean(false) }
+    // 사전 데이터를 받을 때 손글씨 인식 모델(Digital Ink 영어·한국어)도 함께 받는다.
+    var withInk by remember { mutableStateOf(true) }
+    var exporting by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { withContext(Dispatchers.IO) { DataPack.clearShareFiles(context) } }
 
     // 받는 동안 화면이 꺼지지 않게 한다(꺼지면 받기가 멈출 수 있다).
     val view = LocalView.current
     DisposableEffect(busy) {
         view.keepScreenOn = busy
         onDispose { view.keepScreenOn = false }
+    }
+
+    /** 손글씨 모델 받기. 실패해도(인터넷 없음 등) 사전은 쓸 수 있으므로 알리기만 한다. */
+    suspend fun inkModels() {
+        if (!withInk) return
+        withContext(Dispatchers.Main) { phase = "손글씨 인식 모델 받는 중 (약 40MB)"; total = 0 }
+        val failed = HandwritingEngineKind.InkAuto.needs.count { tag -> runCatching { DigitalInkModels.download(tag) }.isFailure }
+        if (failed > 0) {
+            withContext(Dispatchers.Main) {
+                info = "손글씨 인식 모델은 받지 못했어요. 나중에 인터넷이 될 때 검색 → 손글씨 화면에서 받을 수 있어요."
+            }
+        }
     }
 
     fun finished() {
@@ -103,6 +123,7 @@ fun DataSetupScreen(update: Boolean, onReady: () -> Unit, onBack: (() -> Unit)? 
                         cancelled = { cancel.get() },
                         onPhase = { p -> scope.launch(Dispatchers.Main) { phase = "$p (${remote.version})" } },
                     )
+                    inkModels()
                     null
                 }
             }
@@ -121,10 +142,46 @@ fun DataSetupScreen(update: Boolean, onReady: () -> Unit, onBack: (() -> Unit)? 
                     context.contentResolver.openInputStream(uri)!!.use { input ->
                         DataPack.installZip(context, input, size) { d, t -> scope.launch(Dispatchers.Main) { progress(d, t) } }
                     }
+                    inkModels()
                 }
             }
             result.onSuccess { finished() }
             result.onFailure { busy = false; error = it.message ?: it.toString() }
+        }
+    }
+
+    fun export(target: () -> java.io.OutputStream, after: () -> Unit) {
+        exporting = true; busy = true; error = null; info = null; phase = "사전 데이터를 묶는 중"; done = 0; total = 0
+        scope.launch {
+            val r = runCatching {
+                withContext(Dispatchers.IO) {
+                    target().use { out -> DataPack.exportZip(context, out) { d, t -> scope.launch(Dispatchers.Main) { progress(d, t) } } }
+                }
+            }
+            busy = false; exporting = false
+            r.onSuccess { after() }
+            r.onFailure { error = it.message ?: it.toString() }
+        }
+    }
+
+    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        export({ context.contentResolver.openOutputStream(uri)!! }) {
+            info = "저장했어요. 이 파일을 다른 휴대폰에 옮긴 뒤 '내려받은 파일에서 가져오기'로 넣으세요."
+        }
+    }
+
+    fun share() {
+        val file = DataPack.shareFile(context)
+        runCatching { DataPack.checkFreeSpace(context, (installed?.totalBytes ?: 0L)) }.onFailure { error = it.message; return }
+        file.parentFile?.mkdirs()
+        export({ java.io.FileOutputStream(file) }) {
+            val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+            val send = Intent(Intent.ACTION_SEND)
+                .setType("application/zip")
+                .putExtra(Intent.EXTRA_STREAM, uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            context.startActivity(Intent.createChooser(send, "사전 데이터 보내기"))
         }
     }
 
@@ -180,8 +237,12 @@ fun DataSetupScreen(update: Boolean, onReady: () -> Unit, onBack: (() -> Unit)? 
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                TextButton(onClick = { cancel.set(true) }) { Text("취소") }
+                if (!exporting) TextButton(onClick = { cancel.set(true) }) { Text("취소") }
             } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = withInk, onCheckedChange = { withInk = it })
+                    Text("손글씨 인식 모델도 받기 (약 40MB, 인터넷 필요)", style = MaterialTheme.typography.bodyMedium)
+                }
                 Button(onClick = ::download, Modifier.fillMaxWidth().height(56.dp)) {
                     Text(if (update) "새 사전 데이터 확인하고 받기" else "인터넷으로 받기 (Wi-Fi 권장)")
                 }
@@ -197,6 +258,20 @@ fun DataSetupScreen(update: Boolean, onReady: () -> Unit, onBack: (() -> Unit)? 
                 TextButton(onClick = {
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DataPack.RELEASES_PAGE))) }
                 }) { Text("GitHub Releases 열기") }
+            }
+            if (update && installed != null && !busy) {
+                HorizontalDivider()
+                Text("다른 휴대폰에 사전 데이터 주기", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "이 휴대폰의 사전 데이터를 zip 파일 하나(약 300MB)로 묶어요. 받은 휴대폰에서 앱을 설치하고 " +
+                        "'내려받은 파일에서 가져오기'로 넣으면 인터넷 없이 쓸 수 있어요.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(onClick = ::share, Modifier.fillMaxWidth().height(52.dp)) { Text("보내기 (Quick Share·블루투스 등)") }
+                OutlinedButton(onClick = { saver.launch(DataPack.exportName(context)) }, Modifier.fillMaxWidth().height(52.dp)) {
+                    Text("파일로 저장 (USB·SD카드로 옮길 때)")
+                }
             }
             info?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }

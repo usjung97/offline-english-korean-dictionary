@@ -50,7 +50,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun lookup(text: String): LookupResult = withContext(Dispatchers.IO) { dict.lookup(text) }
 
-    suspend fun suggestions(prefix: String): List<String> = withContext(Dispatchers.IO) { dict.suggestions(prefix) }
+    suspend fun suggestions(prefix: String, limit: Int = 30): List<String> = withContext(Dispatchers.IO) { dict.suggestions(prefix, limit) }
 
     suspend fun searchIdioms(text: String): List<IdiomHit> = withContext(Dispatchers.IO) { dict.searchIdioms(text) }
 

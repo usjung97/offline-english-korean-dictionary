@@ -58,6 +58,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Card
@@ -106,7 +107,8 @@ fun SearchScreen(
 
     // 손글씨 인식기: 사용자가 여러 인식기를 비교해 보고 고를 수 있다.
     var engineKind by rememberSaveable {
-        mutableStateOf(runCatching { HandwritingEngineKind.valueOf(prefs.getString(KEY_ENGINE, null)!!) }.getOrDefault(HandwritingEngineKind.Ocr))
+        // 앱 내장 인식기는 손으로 쓴 알파벳을 잘 못 읽어서 Digital Ink(자동)를 기본으로 한다.
+        mutableStateOf(runCatching { HandwritingEngineKind.valueOf(prefs.getString(KEY_ENGINE, null)!!) }.getOrDefault(HandwritingEngineKind.InkAuto))
     }
     val modelReady = remember { mutableStateMapOf<String, Boolean>() }
     var downloading by remember { mutableStateOf(false) }
@@ -119,11 +121,12 @@ fun SearchScreen(
             if (modelReady[tag] != true) modelReady[tag] = runCatching { DigitalInkModels.isDownloaded(tag) }.getOrDefault(false)
         }
     }
+    // Digital Ink 모델을 아직 받지 않았으면(인터넷 없이 설치한 경우 등) 받을 때까지 앱 내장 인식기로 읽는다.
     val engine: HandwritingEngine? = remember(engineKind, missingModels.isEmpty(), handwriting) {
         when {
             engineOverride != null -> engineOverride
-            !handwriting || missingModels.isNotEmpty() -> null
-            engineKind == HandwritingEngineKind.Ocr -> runCatching { OcrHandwritingEngine() }.getOrNull()
+            !handwriting -> null
+            engineKind == HandwritingEngineKind.Ocr || missingModels.isNotEmpty() -> runCatching { OcrHandwritingEngine() }.getOrNull()
             else -> runCatching { DigitalInkEngine(engineKind.needs) }.getOrNull()
         }
     }
@@ -219,7 +222,7 @@ fun SearchScreen(
     LaunchedEffect(text) {
         if (text.trim().contains(' ')) showIdioms = true
         delay(120) // 타이핑 중 과도한 조회 방지
-        suggestions = vm.suggestions(text)
+        suggestions = vm.suggestions(text, limit = 50)
     }
     LaunchedEffect(text, showIdioms) {
         idioms = if (showIdioms && text.isNotBlank()) { delay(150); vm.searchIdioms(text) } else emptyList()
@@ -245,7 +248,7 @@ fun SearchScreen(
         }
     }
 
-    Column(modifier.fillMaxSize().padding(16.dp)) {
+    Column(modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
         OutlinedTextField(
             value = text,
             onValueChange = { text = it },
@@ -253,7 +256,8 @@ fun SearchScreen(
             singleLine = true,
             // 손글씨·말하기 모드에서는 화면 키보드가 손글씨 칸을 가리지 않도록 직접 입력을 막는다.
             readOnly = method != InputMethod.Keyboard,
-            placeholder = { Text(if (method == InputMethod.Keyboard) "영어 또는 한글 단어 입력" else "아래에 쓰거나 말하면 여기에 나와요") },
+            // 안내 문구가 두 줄로 넘어가면 글자를 넣을 때 칸 높이가 바뀌어 화면이 움직이므로 한 줄로 둔다.
+            placeholder = { Text("여기에 입력", maxLines = 1) },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
             trailingIcon = {
                 if (text.isNotEmpty()) IconButton(onClick = { text = "" }) { Icon(Icons.Filled.Clear, "지우기") }
@@ -261,7 +265,7 @@ fun SearchScreen(
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { if (text.isNotBlank()) onOpenWord(text) }),
         )
-        InputMethodRow(method, Modifier.padding(top = 8.dp)) {
+        InputMethodRow(method, Modifier.padding(top = 6.dp)) {
             method = it
             prefs.edit().putString(KEY_INPUT, it.name).apply()
             if (it != InputMethod.Keyboard) focus.clearFocus()
@@ -279,7 +283,7 @@ fun SearchScreen(
                 TextButton(onClick = onAbout, modifier = Modifier.padding(top = 8.dp)) { Text("앱 정보 · 사전 출처") }
             }
             InputMethod.OneChar, InputMethod.Word -> {
-                EngineRow(engineKind, Modifier.padding(top = 8.dp)) {
+                EngineRow(engineKind, Modifier.padding(top = 4.dp)) {
                     engineKind = it
                     prefs.edit().putString(KEY_ENGINE, it.name).apply()
                     downloadError = null
@@ -291,7 +295,7 @@ fun SearchScreen(
                         downloading = downloading,
                         error = downloadError,
                         onDownload = ::downloadModels,
-                        modifier = Modifier.padding(top = 8.dp),
+                        modifier = Modifier.padding(top = 4.dp),
                     )
                 }
                 if (method == InputMethod.OneChar) {
@@ -332,7 +336,7 @@ fun SearchScreen(
                     )
                 }
                 if (candidates.size > 1) {
-                    CandidateRow(candidates, lastCommit, Modifier.padding(top = 6.dp)) { c ->
+                    CandidateRow(candidates, lastCommit, Modifier.padding(top = 2.dp)) { c ->
                         text = CandidateText.replaceLast(text, lastCommit, c)
                         lastCommit = c
                     }
@@ -342,10 +346,11 @@ fun SearchScreen(
         }
 
         if (text.isNotBlank()) {
-            ResultKindRow(showIdioms, Modifier.padding(top = 8.dp)) { showIdioms = it }
+            ResultKindRow(showIdioms, Modifier.padding(top = 2.dp)) { showIdioms = it }
         }
         if (showIdioms && text.isNotBlank()) {
-            LazyColumn(Modifier.fillMaxSize()) {
+            val idiomState = rememberLazyListState()
+            LazyColumn(Modifier.fillMaxSize().verticalScrollbar(idiomState), state = idiomState) {
                 if (idioms.isEmpty()) {
                     item {
                         Text(
@@ -362,11 +367,13 @@ fun SearchScreen(
             }
             return@Column
         }
-        LazyColumn(Modifier.fillMaxSize()) {
+        val listState = rememberLazyListState()
+        LaunchedEffect(suggestions) { listState.scrollToItem(0) }
+        LazyColumn(Modifier.fillMaxSize().verticalScrollbar(listState), state = listState) {
             items(suggestions) { s ->
                 Text(
                     s,
-                    Modifier.fillMaxWidth().clickable { onOpenWord(s) }.padding(vertical = 14.dp, horizontal = 4.dp),
+                    Modifier.fillMaxWidth().clickable { onOpenWord(s) }.padding(vertical = 12.dp, horizontal = 4.dp),
                     style = MaterialTheme.typography.bodyLarge,
                 )
                 HorizontalDivider()
@@ -422,14 +429,15 @@ internal fun OneCharPad(
     onSpace: () -> Unit,
     onSearch: () -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             boxes.forEachIndexed { i, ink ->
                 HandwritingBox(
                     ink = ink,
                     guide = "${i + 1}",
                     active = i == activeBox,
-                    modifier = Modifier.weight(1f).aspectRatio(1f).testTag("hwbox$i"),
+                    // 한글은 받침까지 쓰도록 세로로 조금 길게 둔다(가로:세로 = 4:5).
+                    modifier = Modifier.weight(1f).aspectRatio(0.8f).testTag("hwbox$i"),
                     onStrokeStart = { onStart(i) },
                 )
             }
@@ -438,20 +446,20 @@ internal fun OneCharPad(
             when {
                 recognizing -> "읽는 중…"
                 message != null -> message
-                else -> "칸에 한 글자씩 쓰세요. 손을 멈추거나 옆 칸에 쓰기 시작하면 글자가 입력돼요."
+                else -> "한 칸에 한 글자씩. 손을 멈추거나 옆 칸에 쓰면 입력돼요."
             },
-            Modifier.fillMaxWidth().padding(top = 6.dp),
+            Modifier.fillMaxWidth().padding(top = 4.dp),
             style = MaterialTheme.typography.bodySmall,
             color = if (message != null && !recognizing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val pad = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)
-            OutlinedButton(onClick = onBackspace, Modifier.weight(1f).height(48.dp), contentPadding = pad) {
+            OutlinedButton(onClick = onBackspace, Modifier.weight(1f).height(44.dp), contentPadding = pad) {
                 Icon(Icons.AutoMirrored.Filled.Backspace, null); Text(" 지우기", maxLines = 1)
             }
-            OutlinedButton(onClick = onSpace, Modifier.weight(1f).height(48.dp), contentPadding = pad) { Text("띄어쓰기", maxLines = 1) }
-            Button(onClick = onSearch, Modifier.weight(1f).height(48.dp), contentPadding = pad) { Text("찾기", maxLines = 1) }
+            OutlinedButton(onClick = onSpace, Modifier.weight(1f).height(44.dp), contentPadding = pad) { Text("띄어쓰기", maxLines = 1) }
+            Button(onClick = onSearch, Modifier.weight(1f).height(44.dp), contentPadding = pad) { Text("찾기", maxLines = 1) }
         }
     }
 }
@@ -470,23 +478,23 @@ internal fun WordPad(
             ink = ink,
             guide = "여기에 단어를 통째로 쓰세요",
             active = true,
-            modifier = Modifier.fillMaxWidth().height(180.dp).testTag("hwword"),
+            modifier = Modifier.fillMaxWidth().height(160.dp).testTag("hwword"),
         )
         Text(
             when {
                 recognizing -> "읽는 중…"
                 message != null -> message
-                else -> "손을 멈추면 자동으로 읽어요. 글씨를 크게, 한 줄로 쓰면 잘 읽혀요."
+                else -> "손을 멈추면 자동으로 읽어요. 크게, 한 줄로 쓰세요."
             },
-            Modifier.fillMaxWidth().padding(top = 6.dp),
+            Modifier.fillMaxWidth().padding(top = 4.dp),
             style = MaterialTheme.typography.bodySmall,
             color = if (message != null && !recognizing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onClear, Modifier.weight(1f).height(48.dp)) { Text("다시 쓰기") }
-            FilledTonalButton(onClick = onRecognize, Modifier.weight(1f).height(48.dp)) { Text("읽기") }
-            Button(onClick = onSearch, Modifier.weight(1f).height(48.dp)) { Text("찾기") }
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onClear, Modifier.weight(1f).height(44.dp)) { Text("다시 쓰기") }
+            FilledTonalButton(onClick = onRecognize, Modifier.weight(1f).height(44.dp)) { Text("읽기") }
+            Button(onClick = onSearch, Modifier.weight(1f).height(44.dp)) { Text("찾기") }
         }
     }
 }
@@ -511,17 +519,31 @@ internal fun VoicePanel(onListen: (String) -> Unit) {
     }
 }
 
-/** 손글씨 인식기 고르기. 사용해 보고 잘 읽는 것을 고르면 다음에도 그 인식기로 열린다. */
+/** 손글씨 인식기 고르기. 네 개가 한 줄에 다 보이도록 나눈 버튼으로 둔다(자동·영어·한글은 Digital Ink). */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun EngineRow(selected: HandwritingEngineKind, modifier: Modifier = Modifier, onSelect: (HandwritingEngineKind) -> Unit) {
-    Row(
-        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-    ) {
-        Text("인식기", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        HandwritingEngineKind.entries.forEach { k ->
-            FilterChip(selected = k == selected, onClick = { onSelect(k) }, label = { Text(k.label, maxLines = 1) })
+    val all = HandwritingEngineKind.entries
+    Row(modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Text(
+            "인식기",
+            Modifier.padding(end = 6.dp),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        SingleChoiceSegmentedButtonRow(Modifier.weight(1f).height(36.dp)) {
+            all.forEachIndexed { i, k ->
+                SegmentedButton(
+                    selected = k == selected,
+                    onClick = { onSelect(k) },
+                    shape = SegmentedButtonDefaults.itemShape(i, all.size),
+                    icon = {},
+                    colors = SegmentedButtonDefaults.colors(
+                        activeContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        activeContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ),
+                ) { Text(k.label, maxLines = 1, style = MaterialTheme.typography.labelMedium) }
+            }
         }
     }
 }
@@ -538,7 +560,8 @@ internal fun ModelDownloadCard(
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
                 if (checking) "인식 모델을 확인하는 중…"
-                else "이 인식기는 손글씨 모델을 처음 한 번 받아야 해요(언어마다 약 20MB). 받은 뒤에는 인터넷 없이 쓸 수 있어요.",
+                else "Digital Ink 손글씨 모델을 받으면 영어도 잘 읽어요(언어마다 약 20MB, 받은 뒤에는 인터넷 없이 동작). " +
+                    "받기 전에는 앱 내장 인식기로 읽어요.",
                 style = MaterialTheme.typography.bodySmall,
             )
             if (error != null) Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)

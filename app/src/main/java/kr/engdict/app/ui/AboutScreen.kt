@@ -86,7 +86,7 @@ fun AboutScreen(onBack: () -> Unit, onDataPack: () -> Unit = {}) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            OutlinedButton(onClick = onDataPack, modifier = Modifier.fillMaxWidth()) { Text("사전 데이터 업데이트 확인") }
+            OutlinedButton(onClick = onDataPack, modifier = Modifier.fillMaxWidth()) { Text("사전 데이터 업데이트 · 다른 휴대폰에 주기") }
             Text(
                 "인터넷 없이 동작하는 오픈소스 영한·한영 사전입니다. 광고와 데이터 수집이 없고, " +
                     "카메라 사진과 검색 기록은 기기 밖으로 나가지 않습니다. 인터넷은 사전 데이터와 " +

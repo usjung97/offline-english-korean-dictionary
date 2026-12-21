@@ -119,4 +119,18 @@ class DataPackTest {
         assertTrue(DataPack.compareVersions("2027.1.5", "2026.12.20") > 0)
         assertEquals(0, DataPack.compareVersions("2026.12.20", "2026.12.20"))
     }
+
+    /** 다른 휴대폰에 주기: 설치된 묶음을 zip으로 다시 묶으면 그대로 설치할 수 있어야 한다. */
+    @Test fun exportedZipInstallsAgain() {
+        install(pack("2026.12.21"))
+        assertEquals("engdict-data-s${DataPack.SCHEMA}-2026.12.21.zip", DataPack.exportName(context))
+        val out = ByteArrayOutputStream()
+        DataPack.exportZip(context, out) { _, _ -> }
+        context.filesDir.listFiles()?.forEach { it.deleteRecursively() }
+        assertNull(DataPack.installed(context))
+        install(out.toByteArray())
+        assertEquals("2026.12.21", DataPack.installed(context)?.version)
+        assertEquals("db-2026.12.21", DataPack.file(context, DataPack.DB).readText())
+        assertEquals(1000L, DataPack.file(context, DataPack.AUDIO).length())
+    }
 }

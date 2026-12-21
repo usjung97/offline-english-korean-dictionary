@@ -168,5 +168,9 @@ class HandwritingFlowTest {
         assertEquals(listOf("가", "7f", "rt"), DigitalInkEngine.merge(listOf(listOf("7f", "rt"), listOf("가"))))
         assertEquals(listOf("cat", "ca", "c4t"), DigitalInkEngine.merge(listOf(listOf("cat", "ca"), listOf("cat", "c4t"))))
         assertEquals("가방", CandidateText.replaceLast("가반", "반", "방"))
+        // 한글만 고르면 알파벳 후보를, 영어만 고르면 한글 후보를 뺀다.
+        assertEquals(listOf("우", "오"), DigitalInkEngine.onlyScript(listOf("o", "우", "오", "0x"), listOf("ko")))
+        assertEquals(listOf("o", "a"), DigitalInkEngine.onlyScript(listOf("o", "오", "a"), listOf("en-US")))
+        assertEquals(listOf("o", "오"), DigitalInkEngine.onlyScript(listOf("o", "오"), listOf("en-US", "ko")))
     }
 }

@@ -276,6 +276,62 @@ object DataPack {
         }
     }
 
+    // ---------------------------------------------------------------------------------------------
+    // 다른 휴대폰에 주기
+
+    /** 설치된 묶음을 받을 때와 같은 이름. */
+    fun exportName(context: Context): String = "engdict-data-s$SCHEMA-${installed(context)?.version ?: "unknown"}.zip"
+
+    /**
+     * 설치된 묶음을 받을 때와 같은 zip으로 다시 묶는다. 다른 휴대폰에서 "내려받은 파일에서 가져오기"로 넣을 수 있다.
+     * 이미 압축된 발음 묶음과 음성 모델은 다시 압축하지 않아 빠르다.
+     */
+    fun exportZip(context: Context, out: java.io.OutputStream, onProgress: (done: Long, total: Long) -> Unit) {
+        val d = dir(context)
+        val info = installed(context) ?: throw IOException("설치된 사전 데이터가 없어요")
+        val json = File(d, "pack.json").readText()
+        val names = JSONObject(json).getJSONObject("files").keys().asSequence().toList()
+        var done = 0L
+        java.util.zip.ZipOutputStream(out.buffered(1 shl 16)).use { zip ->
+            zip.putNextEntry(java.util.zip.ZipEntry("pack.json"))
+            zip.write(json.toByteArray())
+            zip.closeEntry()
+            for (name in names) {
+                val f = File(d, name)
+                val entry = java.util.zip.ZipEntry(name)
+                if (name.endsWith(".bin") || name.endsWith(".onnx")) {
+                    // STORED 항목은 크기와 CRC를 먼저 적어야 한다.
+                    val crc = java.util.zip.CRC32()
+                    f.inputStream().use { input ->
+                        val buf = ByteArray(1 shl 16)
+                        while (true) { val n = input.read(buf); if (n < 0) break; crc.update(buf, 0, n) }
+                    }
+                    entry.method = java.util.zip.ZipEntry.STORED
+                    entry.size = f.length(); entry.compressedSize = f.length(); entry.crc = crc.value
+                }
+                zip.putNextEntry(entry)
+                f.inputStream().use { input ->
+                    val buf = ByteArray(1 shl 16)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        zip.write(buf, 0, n)
+                        done += n
+                        onProgress(done, info.totalBytes)
+                    }
+                }
+                zip.closeEntry()
+            }
+        }
+    }
+
+    /** 보내기용으로 만든 임시 zip(앱 캐시). 보낸 뒤 다음에 화면을 열 때 지운다. */
+    fun shareFile(context: Context) = File(File(context.cacheDir, "share"), exportName(context))
+
+    fun clearShareFiles(context: Context) { File(context.cacheDir, "share").deleteRecursively() }
+
+    fun checkFreeSpace(context: Context, needed: Long) = checkSpace(context, needed)
+
     /** 새 묶음을 받아 두었고 앱을 다시 시작하면 바뀌는 상태인지. */
     fun pendingUpdate(context: Context): Info? = readInfo(newDir(context))
 

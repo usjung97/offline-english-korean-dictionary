@@ -7,6 +7,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import kr.engdict.app.AppViewModel
 import org.junit.Assert.assertEquals
@@ -34,9 +36,10 @@ class SearchInputScreenshotTest {
         File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun shoot(name: String, method: InputMethod) {
+    private fun shoot(name: String, method: InputMethod, query: String? = null) {
         val app = ApplicationProvider.getApplicationContext<Context>()
-        app.getSharedPreferences("search", Context.MODE_PRIVATE).edit().putString("input_method", method.name).commit()
+        app.getSharedPreferences("search", Context.MODE_PRIVATE).edit().putString("input_method", method.name)
+            .putString("handwriting_engine", "InkAuto").commit()
         val vm = AppViewModel(ApplicationProvider.getApplicationContext())
         rule.setContent {
             MaterialTheme(colorScheme = lightColorScheme()) {
@@ -44,6 +47,7 @@ class SearchInputScreenshotTest {
             }
         }
         rule.waitForIdle()
+        if (query != null) rule.onNodeWithTag("query").performTextInput(query)
         // 검색어 제안·사전 준비가 백그라운드에서 끝날 때까지 기다린다(다음 테스트로 새어 나가지 않게).
         rule.mainClock.advanceTimeBy(500)
         Thread.sleep(1500)
@@ -55,6 +59,7 @@ class SearchInputScreenshotTest {
     }
 
     @Test fun keyboard() = shoot("search_keyboard", InputMethod.Keyboard)
+    @Test fun suggestionsWithScrollbar() = shoot("search_suggestions", InputMethod.Keyboard, "app")
     @Test fun oneChar() = shoot("search_one_char", InputMethod.OneChar)
     @Test fun word() = shoot("search_word", InputMethod.Word)
     @Test fun voice() = shoot("search_voice", InputMethod.Voice)
