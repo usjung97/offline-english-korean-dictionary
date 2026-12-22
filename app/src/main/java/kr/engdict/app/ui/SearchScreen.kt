@@ -370,6 +370,7 @@ fun SearchScreen(
                             Modifier.padding(vertical = 16.dp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        OnlineSearchButton(text)
                     }
                 }
                 items(idioms) { h ->
@@ -395,6 +396,16 @@ fun SearchScreen(
         val listState = rememberLazyListState()
         LaunchedEffect(suggestions) { listState.scrollToItem(0) }
         LazyColumn(Modifier.fillMaxSize().verticalScrollbar(listState), state = listState) {
+            if (suggestions.isEmpty() && text.isNotBlank() && !recognizing) {
+                item {
+                    Text(
+                        "‘${text.trim()}’(으)로 시작하는 단어가 없어요.",
+                        Modifier.padding(vertical = 12.dp, horizontal = 4.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OnlineSearchButton(text)
+                }
+            }
             items(suggestions) { s ->
                 Text(
                     s,

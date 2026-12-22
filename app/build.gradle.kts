@@ -14,8 +14,8 @@ android {
         // versionCode는 안드로이드가 업데이트를 판단하는 숫자라 버전을 올릴 때마다 1씩 늘린다(4.0이 15였다).
         minSdk = 24
         targetSdk = 35
-        versionCode = 17
-        versionName = "0.1.2.0"
+        versionCode = 18
+        versionName = "0.1.3.0"
     }
 
     // 배포용 서명 키. 지금까지 배포한 모든 APK를 서명한 키로, 이 키가 바뀌면 설치된 앱을 업데이트할 수 없다.

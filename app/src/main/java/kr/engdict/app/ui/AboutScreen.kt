@@ -34,6 +34,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kr.engdict.app.BuildConfig
+import kr.engdict.app.data.OnlineDictionary
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.Switch
 import kr.engdict.app.data.AppSettings
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -97,7 +105,8 @@ fun AboutScreen(onDataPack: () -> Unit = {}, modifier: Modifier = Modifier) {
             AppUpdateCard()
             Text(
                 "인터넷 없이 동작하는 오픈소스 영한·한영 사전입니다. 광고와 데이터 수집이 없고, " +
-                    "카메라 사진과 검색 기록은 기기 밖으로 나가지 않습니다. 인터넷은 사전 데이터·손글씨 인식 모델(Digital Ink)을 " +
+                    "카메라 사진은 기기 밖으로 나가지 않습니다. 검색한 단어는 온라인 사전을 켰을 때 그 사전으로만 보내집니다. " +
+                    "인터넷은 온라인 사전, 사전 데이터·손글씨 인식 모델(Digital Ink)을 " +
                     "받을 때와 앱 새 버전을 확인할 때만 씁니다.",
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -154,6 +163,61 @@ private fun SettingsSection() {
             AppSettings.HandwritingWait.entries, AppSettings.handwritingWait, { it.label }) { AppSettings.setHandwritingWait(context, it) }
         SettingChoice("화면 밝기", null,
             AppSettings.Theme.entries, AppSettings.theme, { it.label }) { AppSettings.setTheme(context, it) }
+        OnlineSettings()
+    }
+}
+
+/** 온라인 사전: 고르기, 못 찾은 단어 자동으로 열기, 연결 확인. */
+@Composable
+private fun OnlineSettings() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var probing by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<String?>(null) }
+    var resultOk by remember { mutableStateOf(false) }
+    SettingChoice(
+        "온라인 사전",
+        "사전 앱 안에서만 열리고 다른 인터넷 사이트로는 갈 수 없어요. '사용 안 함'이면 인터넷을 쓰지 않아요.",
+        OnlineDictionary.Choice.entries, AppSettings.onlineDict, { it.label },
+    ) { AppSettings.setOnlineDict(context, it); result = null }
+    val provider = AppSettings.onlineProvider ?: return
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("없는 단어는 온라인으로", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(
+                "오프라인 사전에 없는 단어·숙어는 ${provider.label} 사전을 바로 열어요.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = AppSettings.autoOnline, onCheckedChange = { AppSettings.setAutoOnline(context, it) })
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedButton(
+            onClick = {
+                probing = true
+                result = null
+                scope.launch {
+                    val r = withContext(Dispatchers.IO) { OnlineDictionary.probe(provider) }
+                    resultOk = r is OnlineDictionary.Probe.Ok
+                    result = when (r) {
+                        is OnlineDictionary.Probe.Ok -> "${provider.label} 사전에 연결돼요 (${"%.1f".format(r.millis / 1000.0)}초)"
+                        OnlineDictionary.Probe.NoInternet -> "인터넷에 연결되어 있지 않아요"
+                        is OnlineDictionary.Probe.Failed -> r.reason
+                    }
+                    probing = false
+                }
+            },
+            enabled = !probing,
+        ) { Text(if (probing) "확인 중…" else "연결 확인") }
+        result?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (resultOk) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 

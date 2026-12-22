@@ -29,6 +29,9 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.CompositionLocalProvider
+import kr.engdict.app.ui.LocalOpenOnline
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +44,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kr.engdict.app.data.AppSettings
 import kr.engdict.app.data.DataPack
+import kr.engdict.app.data.OnlineDictionary
 import kr.engdict.app.ui.AboutScreen
 import kr.engdict.app.ui.AppUpdateNotice
 import kr.engdict.app.ui.DataSetupScreen
@@ -57,11 +61,15 @@ class MainActivity : ComponentActivity() {
         // 지난번에 받아 둔 새 사전 데이터가 있으면 사전을 열기 전에 바꿔 넣는다.
         runCatching { DataPack.prepare(this) }
         AppSettings.load(this)
+        OnlineDictionary.watchNetwork(applicationContext)
         setContent { AppTheme { Root() } }
     }
 }
 
 private const val WORD_HISTORY = 20
+
+/** 단어 화면 한 장. [online]이면 처음부터 온라인 사전으로 연다. */
+private data class WordPage(val word: String, val online: Boolean)
 
 private enum class Tab(val label: String, val icon: ImageVector) {
     Camera("카메라", Icons.Filled.CameraAlt),
@@ -89,14 +97,16 @@ private fun App(vm: AppViewModel = viewModel()) {
     val home = if (AppSettings.startScreen == AppSettings.StartScreen.Search) Tab.Search else Tab.Camera
     var tab by rememberSaveable { mutableStateOf(home) }
     // 단어 상세 화면 스택(유의어를 눌러 이동해도 뒤로가기로 돌아올 수 있게).
-    val wordStack = remember { mutableStateListOf<String>() }
+    val wordStack = remember { mutableStateListOf<WordPage>() }
     // 다른 단어로 계속 옮겨 가도 뒤로가기는 최근 20단계까지 기억한다.
-    val openWord: (String) -> Unit = { w ->
-        if (w.isNotBlank()) {
-            wordStack.add(w)
-            while (wordStack.size > WORD_HISTORY) wordStack.removeAt(0)
-        }
+    fun push(page: WordPage) {
+        if (page.word.isBlank()) return
+        wordStack.add(page)
+        while (wordStack.size > WORD_HISTORY) wordStack.removeAt(0)
     }
+    val openWord: (String) -> Unit = { push(WordPage(it, online = false)) }
+    // 오프라인 사전에 없는 단어를 온라인 사전으로 바로 연다(검색·카메라의 버튼).
+    val openOnline: (String) -> Unit = { push(WordPage(it, online = true)) }
 
     var showData by rememberSaveable { mutableStateOf(false) }
 
@@ -123,20 +133,25 @@ private fun App(vm: AppViewModel = viewModel()) {
     }
 
     if (wordStack.isNotEmpty()) {
+        // 같은 단어를 다시 열어도(오프라인 ↔ 온라인) 화면 상태가 섞이지 않게 쪽마다 따로 둔다.
+        key(wordStack.size, wordStack.last()) {
         WordDetailScreen(
             vm = vm,
-            word = wordStack.last(),
+            word = wordStack.last().word,
+            startOnline = wordStack.last().online,
             onBack = { wordStack.removeAt(wordStack.lastIndex) },
             onOpenWord = openWord,
-            backLabel = wordStack.getOrNull(wordStack.lastIndex - 1),
+            backLabel = wordStack.getOrNull(wordStack.lastIndex - 1)?.word,
             onHome = { wordStack.clear() },
         )
+        }
         return
     }
 
     // 하루에 한 번 새 버전을 확인해 알려 준다(인터넷이 없으면 조용히 넘어감).
     AppUpdateNotice(onOpen = { tab = Tab.Settings })
 
+    CompositionLocalProvider(LocalOpenOnline provides openOnline) {
     Scaffold(
         bottomBar = {
             NavigationBar {
@@ -159,6 +174,7 @@ private fun App(vm: AppViewModel = viewModel()) {
             Tab.Quiz -> QuizScreen(vm, m)
             Tab.Settings -> AboutScreen(onDataPack = { showData = true }, modifier = m)
         }
+    }
     }
 }
 

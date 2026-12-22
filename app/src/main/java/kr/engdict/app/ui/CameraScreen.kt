@@ -625,6 +625,7 @@ private fun LiveCard(
                             result.didYouMean.take(3).forEach { w -> SuggestionChip(onClick = { onOpenWord(w) }, label = { Text(w) }) }
                         }
                     }
+                    OnlineSearchButton(result.query)
                 }
             }
             if (result !is LookupResult.NotFound) {

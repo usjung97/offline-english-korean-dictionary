@@ -53,6 +53,14 @@ import kr.engdict.app.AppViewModel
 import kr.engdict.app.data.EnglishEntry
 import kr.engdict.app.data.KoreanEntry
 import kr.engdict.app.data.LookupResult
+import androidx.compose.ui.platform.testTag
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.activity.compose.BackHandler
+import kr.engdict.app.data.OnlineDictionary
+import kr.engdict.app.data.AppSettings
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -69,8 +77,29 @@ fun WordDetailScreen(
     backLabel: String? = null,
     /** 두 번 누르면 단어 화면을 모두 닫고 카메라·검색으로 돌아간다. */
     onHome: () -> Unit = onBack,
+    /** 처음부터 온라인 사전으로 연다(검색·카메라의 "온라인 사전에서 찾기"). */
+    startOnline: Boolean = false,
 ) {
     val result by produceState<LookupResult?>(null, word) { value = vm.lookup(word) }
+
+    // 온라인 사전: 설정에서 켰을 때만. 인터넷이 없으면 버튼은 회색으로 누를 수 없다.
+    val provider = AppSettings.onlineProvider
+    val canOnline = provider != null && OnlineDictionary.online
+    var showOnline by rememberSaveable(word) { mutableStateOf(startOnline && provider != null) }
+    LaunchedEffect(result) {
+        // 오프라인 사전에 없으면 설정에 따라 온라인 사전을 바로 연다.
+        if (result is LookupResult.NotFound && provider != null && AppSettings.autoOnline && OnlineDictionary.online) showOnline = true
+    }
+    val onlineNav = remember(word) { OnlineNav() }
+    // 뒤로가기: 웹 화면 안에서 이동했으면 그 안에서 먼저, 오프라인 화면에서 켠 온라인이면 오프라인으로 먼저 돌아간다.
+    val back: () -> Unit = {
+        when {
+            showOnline && onlineNav.canGoBack -> onlineNav.goBack()
+            showOnline && !startOnline && result !is LookupResult.NotFound -> showOnline = false
+            else -> onBack()
+        }
+    }
+    BackHandler(enabled = showOnline && (onlineNav.canGoBack || (!startOnline && result !is LookupResult.NotFound))) { back() }
 
     val (headword, meaning, lang) = when (val r = result) {
         is LookupResult.English -> Triple(r.entry.word, r.entry.senses.firstOrNull()?.ko, "en")
@@ -85,15 +114,18 @@ fun WordDetailScreen(
                 title = { Text(headword, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
                     if (backLabel == null) {
-                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "뒤로") }
+                        IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "뒤로") }
                     } else {
-                        TextButton(onClick = onBack, modifier = Modifier.widthIn(max = 150.dp)) {
+                        TextButton(onClick = back, modifier = Modifier.widthIn(max = 150.dp)) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, "뒤로")
                             Text(" $backLabel", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 },
                 actions = {
+                    if (provider != null) {
+                        OnlineToggle(showOnline = showOnline, enabled = canOnline || showOnline) { showOnline = !showOnline }
+                    }
                     if (meaning != null) {
                         IconButton(onClick = { vm.toggleWordbook(headword, meaning, lang) }) {
                             Icon(
@@ -110,6 +142,10 @@ fun WordDetailScreen(
         // 빈 곳이나 글자를 두 번 누르면 처음(카메라·검색)으로. 버튼·숙어는 한 번 누르기로 그대로 열린다.
         val modifier = Modifier.fillMaxSize().padding(padding)
             .pointerInput(Unit) { detectTapGestures(onDoubleTap = { onHome() }) }
+        if (showOnline && provider != null) {
+            OnlineDictView(provider, word.trim(), Modifier.fillMaxSize().padding(padding), onlineNav)
+            return@Scaffold
+        }
         when (val r = result) {
             null -> Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
                 Spacer(Modifier.height(48.dp))
@@ -356,4 +392,20 @@ fun PosHeader(label: String) {
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
     )
+}
+
+/**
+ * 위쪽 막대의 [온라인] / [사전] 전환 버튼. 인터넷이 없으면 회색으로 누를 수 없다.
+ */
+@Composable
+fun OnlineToggle(showOnline: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    FilledTonalButton(
+        onClick = onClick,
+        enabled = enabled,
+        contentPadding = PaddingValues(horizontal = 10.dp),
+        modifier = Modifier.height(36.dp).testTag("onlineToggle"),
+    ) {
+        Icon(if (showOnline) Icons.AutoMirrored.Filled.MenuBook else Icons.Filled.Public, null, Modifier.size(18.dp))
+        Text(if (showOnline) " 앱 사전" else " 온라인", maxLines = 1)
+    }
 }

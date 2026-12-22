@@ -29,6 +29,8 @@ object AppSettings {
     private const val KEY_WAIT = "handwriting_wait"
     private const val KEY_THEME = "theme"
     private const val KEY_ZOOM = "camera_zoom"
+    private const val KEY_ONLINE = "online_dict"
+    private const val KEY_AUTO_ONLINE = "online_auto"
     private const val KEY_LAST_ZOOM = "camera_last_zoom"
 
     var startScreen by mutableStateOf(StartScreen.Camera)
@@ -38,6 +40,12 @@ object AppSettings {
     var theme by mutableStateOf(Theme.System)
         private set
     var cameraZoom by mutableStateOf(CameraZoom.X2)
+        private set
+    /** 온라인 사전. 기본은 사용 안 함(인터넷을 쓰지 않음). */
+    var onlineDict by mutableStateOf(OnlineDictionary.Choice.Off)
+        private set
+    /** 오프라인 사전에 없는 단어·숙어는 단어 화면에서 온라인 사전을 바로 연다. */
+    var autoOnline by mutableStateOf(true)
         private set
     /** 마지막으로 손가락으로 맞춘 카메라 배율. */
     var lastZoom = 2f
@@ -50,6 +58,17 @@ object AppSettings {
         theme = enumOr(p.getString(KEY_THEME, null), Theme.System)
         cameraZoom = enumOr(p.getString(KEY_ZOOM, null), CameraZoom.X2)
         lastZoom = p.getFloat(KEY_LAST_ZOOM, 2f)
+        onlineDict = enumOr(p.getString(KEY_ONLINE, null), OnlineDictionary.Choice.Off)
+        autoOnline = p.getBoolean(KEY_AUTO_ONLINE, true)
+    }
+
+    /** 고른 온라인 사전. 사용 안 함이면 null. */
+    val onlineProvider: OnlineProvider? get() = onlineDict.provider
+
+    fun setOnlineDict(context: Context, v: OnlineDictionary.Choice) { onlineDict = v; save(context, KEY_ONLINE, v.name) }
+    fun setAutoOnline(context: Context, v: Boolean) {
+        autoOnline = v
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_AUTO_ONLINE, v).apply()
     }
 
     /** 카메라를 켤 때 맞출 배율. */
