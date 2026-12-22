@@ -566,6 +566,7 @@ private fun LiveCard(
                     val e = result.entry
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) { EnglishHeader(vm, e, big = false) }
+                        OnlineCardButton(e.word)
                         WordbookStar(vm, e.word, e.senses.firstOrNull()?.ko, "en")
                     }
                     // 줄에서 숙어를 찾았으면 단어 뜻보다 먼저 보여 준다(책에서는 숙어 뜻이 맞는 경우가 많다).
@@ -600,6 +601,7 @@ private fun LiveCard(
                     val k = result.entry
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(k.word, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        OnlineCardButton(k.word)
                         WordbookStar(vm, k.word, k.senses.firstOrNull()?.en, "ko")
                     }
                     if (k.query != k.word) {

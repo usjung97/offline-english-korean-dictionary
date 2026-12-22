@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
 import kr.engdict.app.AppViewModel
@@ -68,4 +69,16 @@ class CameraLayoutScreenshotTest {
     @Test fun pausedLongEntry() = shoot("camera_paused_long", "run", paused = true, mode = LangMode.EnKo)
     @Test fun idiomInLine() = shoot("camera_idiom", "forward", mode = LangMode.EnKo, line = "We are looking forward to the trip")
     @Test fun empty() = shoot("camera_empty", null, y = 0.5f)
+
+    /** 온라인 사전을 켜면 별표 옆에 [온라인사전] 버튼(이 테스트는 인터넷이 없어 회색). */
+    @Test fun onlineButtonNextToStar() {
+        val app = ApplicationProvider.getApplicationContext<android.content.Context>()
+        kr.engdict.app.data.AppSettings.setOnlineDict(app, kr.engdict.app.data.OnlineDictionary.Choice.Naver)
+        try {
+            shoot("camera_online_button", "apple")
+            rule.onNodeWithTag("onlineCard").assertExists()
+        } finally {
+            kr.engdict.app.data.AppSettings.setOnlineDict(app, kr.engdict.app.data.OnlineDictionary.Choice.Off)
+        }
+    }
 }

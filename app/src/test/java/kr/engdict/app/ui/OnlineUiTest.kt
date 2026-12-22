@@ -68,11 +68,19 @@ class OnlineUiTest {
         rule.onNodeWithText("인터넷 연결 없음", substring = true).assertExists()
     }
 
+    @Test fun cardButtonIsGrayWithoutInternet() {
+        AppSettings.setOnlineDict(app, OnlineDictionary.Choice.Naver)
+        rule.setContent { MaterialTheme(colorScheme = lightColorScheme()) { Column { OnlineCardButton("apple") } } }
+        settle()
+        rule.onNodeWithTag("onlineCard").assertIsNotEnabled()
+    }
+
     @Test fun hiddenWhenOnlineDictionaryIsOff() {
         AppSettings.setOnlineDict(app, OnlineDictionary.Choice.Off)
-        rule.setContent { MaterialTheme(colorScheme = lightColorScheme()) { Column { OnlineSearchButton("apple") } } }
+        rule.setContent { MaterialTheme(colorScheme = lightColorScheme()) { Column { OnlineSearchButton("apple"); OnlineCardButton("apple") } } }
         settle()
         rule.onNodeWithTag("onlineSearch").assertDoesNotExist()
+        rule.onNodeWithTag("onlineCard").assertDoesNotExist()
     }
 
     @Test fun settingsShowsOnlineSection() {

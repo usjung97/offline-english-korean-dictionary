@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import kr.engdict.app.data.OnlineDictionary
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Icon
@@ -201,5 +202,24 @@ fun OnlineSearchButton(query: String, modifier: Modifier = Modifier) {
     OutlinedButton(onClick = { open(query.trim()) }, enabled = enabled, modifier = modifier.testTag("onlineSearch")) {
         Icon(Icons.Filled.Public, null, Modifier.size(18.dp))
         Text(if (OnlineDictionary.online) " ${provider.label} 사전에서 찾기" else " ${provider.label} 사전 (인터넷 연결 없음)", maxLines = 1)
+    }
+}
+
+/**
+ * 카메라 미리보기 카드의 별표 옆 [온라인 사전] 버튼. 누르면 그 단어를 온라인 사전 화면으로 연다.
+ * 설정에서 온라인 사전을 껐으면 보이지 않고, 인터넷이 없으면 회색으로 누를 수 없다.
+ */
+@Composable
+fun OnlineCardButton(word: String) {
+    val provider = AppSettings.onlineProvider ?: return
+    val open = LocalOpenOnline.current
+    androidx.compose.material3.FilledTonalButton(
+        onClick = { open(word.trim()) },
+        enabled = OnlineDictionary.online && word.isNotBlank(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp),
+        modifier = Modifier.height(34.dp).testTag("onlineCard"),
+    ) {
+        Icon(Icons.Filled.Public, "${provider.label} 온라인 사전", Modifier.size(16.dp))
+        Text(" 온라인사전", maxLines = 1, style = MaterialTheme.typography.labelLarge)
     }
 }
