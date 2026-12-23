@@ -168,8 +168,23 @@ fun EnglishHeader(vm: AppViewModel, entry: EnglishEntry, big: Boolean = true) {
                 style = if (big) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
-            entry.ipa?.let {
-                Text(it, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            entry.ipa?.let { ipa ->
+                // 강세 음절은 굵게·밑줄(1차), 굵게(2차). 큰 화면에서는 강세 모양(○●○)도 함께 보여 준다.
+                Text(
+                    StressIpa.annotate(ipa, MaterialTheme.colorScheme.tertiary),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                if (big) {
+                    StressIpa.pattern(ipa)?.let { p ->
+                        Text(
+                            "강세 $p",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("stressPattern"),
+                        )
+                    }
+                }
             }
         }
         FilledTonalIconButton(onClick = { vm.play(entry.word, entry.audio) }, modifier = Modifier.size(48.dp)) {

@@ -107,6 +107,9 @@ import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
 import java.util.concurrent.Executors
 import kr.engdict.app.AppViewModel
 import kr.engdict.app.data.AppSettings
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.Path
 import kr.engdict.app.data.IdiomHit
 import kr.engdict.app.data.LookupResult
 import kr.engdict.app.data.posLabel
@@ -498,6 +501,16 @@ private fun ReticleOverlay(
             val rh = size.height * RETICLE_H
             val rl = (size.width - rw) / 2
             val rt = size.height * centerY - rh / 2
+            // 조준 칸 밖을 어둡게(설정). 칸 모양대로 구멍을 뚫어 칸 안은 그대로 밝게 둔다. 화면을 덮기만 해서 인식·터치에는 영향이 없다.
+            val dim = AppSettings.cameraDim.alpha
+            if (dim > 0f) {
+                val shade = Path().apply {
+                    fillType = PathFillType.EvenOdd
+                    addRect(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height))
+                    addRoundRect(RoundRect(androidx.compose.ui.geometry.Rect(Offset(rl, rt), Size(rw, rh)), CornerRadius(12f, 12f)))
+                }
+                drawPath(shade, Color.Black.copy(alpha = dim))
+            }
             val stroke = Stroke(
                 width = (if (moving) 4.dp else 3.dp).toPx(),
                 pathEffect = if (moving) PathEffect.dashPathEffect(floatArrayOf(18f, 12f)) else null,

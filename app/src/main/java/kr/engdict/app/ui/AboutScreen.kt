@@ -159,6 +159,8 @@ private fun SettingsSection() {
             AppSettings.StartScreen.entries, AppSettings.startScreen, { it.label }) { AppSettings.setStartScreen(context, it) }
         SettingChoice("카메라 기본 배율", "카메라를 켤 때의 배율이에요. 켠 뒤에도 두 손가락으로 늘이고 줄일 수 있어요. '마지막'은 지난번에 맞춘 배율로 켜요.",
             AppSettings.CameraZoom.entries, AppSettings.cameraZoom, { it.label }) { AppSettings.setCameraZoom(context, it) }
+        SettingChoice("카메라 바깥 어둡게", "카메라 화면에서 노란 조준 칸 밖을 어둡게 해 칸 안의 글자가 잘 보이게 해요. 글자 인식에는 영향이 없어요.",
+            AppSettings.CameraDim.entries, AppSettings.cameraDim, { it.label }) { AppSettings.setCameraDim(context, it) }
         SettingChoice("손글씨 읽는 시간", "손을 멈춘 뒤 글자를 읽기까지 기다리는 시간이에요. 천천히 쓰면 '느리게'를 고르세요.",
             AppSettings.HandwritingWait.entries, AppSettings.handwritingWait, { it.label }) { AppSettings.setHandwritingWait(context, it) }
         SettingChoice("화면 밝기", null,

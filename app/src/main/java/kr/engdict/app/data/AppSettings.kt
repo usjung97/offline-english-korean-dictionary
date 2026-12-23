@@ -30,6 +30,7 @@ object AppSettings {
     private const val KEY_THEME = "theme"
     private const val KEY_ZOOM = "camera_zoom"
     private const val KEY_ONLINE = "online_dict"
+    private const val KEY_DIM = "camera_dim"
     private const val KEY_AUTO_ONLINE = "online_auto"
     private const val KEY_LAST_ZOOM = "camera_last_zoom"
 
@@ -41,6 +42,14 @@ object AppSettings {
         private set
     var cameraZoom by mutableStateOf(CameraZoom.X2)
         private set
+    /** 카메라 화면에서 조준 칸 밖을 덮는 검은색의 진하기. 조준 칸 안은 그대로 밝다. */
+    enum class CameraDim(val label: String, val alpha: Float) {
+        Off("끔", 0f), Light("약하게", 0.3f), Normal("보통", 0.5f), Strong("진하게", 0.7f)
+    }
+    var cameraDim by mutableStateOf(CameraDim.Normal)
+        private set
+    fun setCameraDim(context: Context, v: CameraDim) { cameraDim = v; save(context, KEY_DIM, v.name) }
+
     /** 온라인 사전. 기본은 사용 안 함(인터넷을 쓰지 않음). */
     var onlineDict by mutableStateOf(OnlineDictionary.Choice.Off)
         private set
@@ -60,6 +69,7 @@ object AppSettings {
         lastZoom = p.getFloat(KEY_LAST_ZOOM, 2f)
         onlineDict = enumOr(p.getString(KEY_ONLINE, null), OnlineDictionary.Choice.Off)
         autoOnline = p.getBoolean(KEY_AUTO_ONLINE, true)
+        cameraDim = enumOr(p.getString(KEY_DIM, null), CameraDim.Normal)
     }
 
     /** 고른 온라인 사전. 사용 안 함이면 null. */
