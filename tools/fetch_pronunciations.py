@@ -7,6 +7,10 @@
 
 사용법:
     python3 tools/fetch_pronunciations.py <enwikt-english-sounds.jsonl> <단어목록.txt> <출력 디렉터리>
+    python3 tools/fetch_pronunciations.py --export <enwikt-english-sounds.jsonl> <단어목록.txt> <목록.tsv>
+        고른 녹음 목록(word, url, 예비 url, 억양, Commons 제목)만 만든다. 큰 원본 파일 없이 받을 수 있게 저장소에 넣는다.
+    python3 tools/fetch_pronunciations.py --list <목록.tsv> <출력 디렉터리>
+        목록 파일대로 받는다(다른 세션에서 천천히 받을 때).
 출력:
     <출력>/opus/<번호>.opus, <출력>/index.tsv (word, file, accent, commons_title), <출력>/attribution.tsv
 """
@@ -56,8 +60,10 @@ def choose(sounds_path, wanted):
                 if not url or not s.get("audio"):
                     continue
                 rank, label = accent_of(s.get("tags", []))
-                # 같은 억양이면 Wiktionary 전용 녹음(En-us-…)을 Lingua Libre보다 먼저
-                sub = 0 if s["audio"].lower().startswith("en-") else 1
+                # 같은 억양이면 Wiktionary 전용 녹음(En-us-…)을 Lingua Libre보다 먼저.
+                # 약하게 읽은 녹음(…unstressed)은 단어 하나로 들으면 다른 단어처럼 들려(the → "that") 맨 뒤로.
+                name = s["audio"].lower()
+                sub = (2 if "unstressed" in name or "weak" in name else 0) + (0 if name.startswith("en-") else 1)
                 cand = (rank, sub, url, label, "File:" + s["audio"].replace("_", " "), alt)
                 if key not in best or cand[:2] < best[key][:2]:
                     best[key] = cand
@@ -134,11 +140,35 @@ def fetch_attribution(titles, out_path):
             time.sleep(0.5)
 
 
-def main(sounds_path, words_path, out_dir):
-    # 단어 목록 파일의 순서(자주 쓰는 단어 먼저)대로 내려받는다.
+def export(sounds_path, words_path, list_path):
     order = [w.strip().lower() for w in open(words_path, encoding="utf-8") if w.strip()]
     best = choose(sounds_path, set(order))
-    items = [(w, best[w]) for w in dict.fromkeys(order) if w in best]
+    n = 0
+    with open(list_path, "w", encoding="utf-8") as f:
+        for w in dict.fromkeys(order):
+            if w in best:
+                _, _, url, label, title, alt = best[w]
+                f.write(f"{w}\t{url}\t{alt or ''}\t{label}\t{title}\n")
+                n += 1
+    print(f"words {len(order)} with recording {n} -> {list_path}")
+
+
+def load_list(list_path):
+    items = []
+    for line in open(list_path, encoding="utf-8"):
+        p = line.rstrip("\n").split("\t")
+        if len(p) == 5:
+            w, url, alt, label, title = p
+            items.append((w, (0, 0, url, label, title, alt or None)))
+    return items
+
+
+def main(sounds_path, words_path, out_dir, items=None):
+    if items is None:
+        # 단어 목록 파일의 순서(자주 쓰는 단어 먼저)대로 내려받는다.
+        order = [w.strip().lower() for w in open(words_path, encoding="utf-8") if w.strip()]
+        best = choose(sounds_path, set(order))
+        items = [(w, best[w]) for w in dict.fromkeys(order) if w in best]
     print(f"words wanted {len(order)} with recording {len(items)}", flush=True)
     os.makedirs(os.path.join(out_dir, "opus"), exist_ok=True)
 
@@ -179,6 +209,11 @@ def main(sounds_path, words_path, out_dir):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4:
+    if len(sys.argv) == 5 and sys.argv[1] == "--export":
+        export(*sys.argv[2:])
+    elif len(sys.argv) == 4 and sys.argv[1] == "--list":
+        main(None, None, sys.argv[3], items=load_list(sys.argv[2]))
+    elif len(sys.argv) == 4:
+        main(*sys.argv[1:])
+    else:
         sys.exit(__doc__)
-    main(*sys.argv[1:])
